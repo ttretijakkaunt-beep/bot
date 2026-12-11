@@ -18,6 +18,8 @@ import pygetwindow
 from PIL import Image, ImageChops, ImageStat
 from pynput import keyboard
 
+from windows_mouse import move_relative
+
 STOP = threading.Event()
 
 
@@ -107,7 +109,7 @@ def view_change(before: Image.Image, after: Image.Image) -> float:
 
 
 def turn(pixels: int) -> None:
-    pyautogui.moveRel(pixels, 0, duration=0.12)
+    move_relative(pixels, 0, duration=0.12)
     time.sleep(0.3)
 
 

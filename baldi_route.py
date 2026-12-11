@@ -20,6 +20,8 @@ from typing import Iterable
 
 from PIL import Image
 
+from windows_mouse import move_relative
+
 # Palette sampled from the source plan. Thick dark lines are walls; the small
 # gaps in those lines are doors. Keep traversal inside hall + classroom pixels.
 HALL = (205, 200, 185)
@@ -303,7 +305,7 @@ def execute_route(plan: FloorPlan, route: list[Route], window_match: str,
         turn = (target_heading - heading + 180) % 360 - 180
         if abs(turn) >= 2:
             delta = round(turn * turn_pixels / 90)
-            pyautogui.moveRel(delta, 0, duration=max(0.08, min(0.6, abs(turn) / 240)))
+            move_relative(delta, 0, duration=max(0.08, min(0.6, abs(turn) / 240)))
             time.sleep(0.2)
         heading = target_heading
         distance = math.hypot(b[0]-a[0], b[1]-a[1])
