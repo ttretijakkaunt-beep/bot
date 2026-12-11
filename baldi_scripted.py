@@ -131,19 +131,23 @@ def main() -> int:
 
     pyautogui.FAILSAFE = True
     pyautogui.PAUSE = 0.05
-    print("Baldi rule-based explorer — без Ollama и загрузки моделей")
-    print(f"Логика: идти вперёд, кликать перед собой, отвечать 0; каждые {args.turn_after} шага менять направление поворотом.")
-    print("Важно: это простой исследователь, он не знает карту и не гарантирует победу.")
-    print("Остановка: F8, Ctrl+C или мышь в левый верхний угол.")
+    if args.calibrate_turn:
+        print("Baldi — калибровка управления (без ходьбы и без модели)")
+        print(f"Будет один поворот вправо на {args.turn_pixels} пикселей.")
+    else:
+        print("Baldi rule-based explorer — без Ollama и загрузки моделей")
+        print(f"Логика: идти вперёд, кликать перед собой, отвечать 0; каждые {args.turn_after} шага менять направление поворотом.")
+        print("Важно: это простой исследователь, он не знает карту и не гарантирует победу.")
+        print("Остановка: F8, Ctrl+C или мышь в левый верхний угол.")
     confirmation = input("Открой игру. Для запуска введи PLAY: ").strip()
     if confirmation != "PLAY":
         print("Запуск отменён.")
         return 0
-    print("За 8 секунд переключись в игру и щёлкни прямо по игровому окну.")
+    print("Через 8 секунд попробую сам активировать окно игры.", flush=True)
     time.sleep(8)
     bring_game_to_front(args.window_match)
     if args.calibrate_turn:
-        print(f"Калибровка: один поворот вправо на {args.turn_pixels} пикселей; движения вперёд не будет.", flush=True)
+        print("Калибрую поворот; движения вперёд не будет.", flush=True)
         turn(args.turn_pixels)
         print("Готово. Сделай скрин игры и сравни направление с исходным кадром.", flush=True)
         return 0
