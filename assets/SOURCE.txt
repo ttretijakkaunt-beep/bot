@@ -1,0 +1,5 @@
+Reference floor plan included as schoolhouse-floorplan.png.
+Source: https://baldisbasics.wiki.fextralife.com/Schoolhouse
+Displayed caption: “The Schoolhouse floor plan with every room named.”
+Route coordinates and doorway bridges in baldi_route.py were digitized from this diagram.
+This is a planning reference, not game data or an in-game localization map.

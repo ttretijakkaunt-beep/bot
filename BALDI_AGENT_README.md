@@ -1,34 +1,46 @@
-# Baldi's Basics — скриптовый агент для Windows
+# Baldi's Basics Classic Remastered — map-based controller
 
-Это версия **без нейросети**: агент не использует Ollama, не скачивает Qwen и не отправляет кадры куда-либо. Он идёт вперёд, кликает по центру, поворачивает направо при вероятной стене и чередует исследовательские повороты направо/налево через несколько шагов. Экран Think Pad распознаёт по простым цветовым условиям и вводит `0` кнопкой на экране, затем нажимает `OK`.
+## What is implemented
 
-Это экспериментальный baseline, не готовый решатель: у него нет карты школы, он может ходить по кругу, пропускать тетради или неверно определить стену/экран задач. Неправильные ответы проходят дальше по вопросам, но могут ускорить Baldi.
+- `baldi_route.py` extracts traversable floor-plan pixels, plans the documented notebook order (Math, Spelling, Science, English, History, Geography, Geology), and calculates a short route to visit all four exits.
+- `baldi_route.py --execute` can send mouse/keyboard input to the game along that fixed plan. It activates the game window itself, so it does not require typing `PLAY` or manually switching focus during the run.
+- No Ollama, cloud service, or AI model is used.
 
-## Калибровка управления
+## Important limitations — this is not yet a reliable autonomous solver
 
-1. Установи Python 3.10+ и запусти Baldi's Basics Classic Remastered в Classic Style на свежем старте.
-2. Дважды щёлкни `run_baldi_agent.bat`. При первом запуске он создаст `.venv` и установит Python-зависимости; модели он не скачивает.
-3. Введи `PLAY`. Через восемь секунд скрипт сам попробует вывести окно Baldi на передний план.
-4. Скрипт сделает только один поворот вправо на 320 пикселей и завершится; ходить и собирать предметы в режиме калибровки он не будет.
+The executor is open-loop: it estimates movement time from map pixels, assumes a starting direction, and does **not** localize the player from live gameplay or correct route drift. The default scale (`0.012` seconds per map pixel) and mouse turn scale (`320` pixels per 90 degrees) are unverified estimates. The controller also does not OCR/solve Think Pad problems; it uses the old bounded fallback of answering `0` at most three times, which can be wrong and makes Baldi faster. It cannot reliably detect a win or decide when an exit has succeeded. Therefore, do not interpret “route actions completed” as a completed game.
 
-Это одноразовая проверка чувствительности мыши, нужная для перевода маршрута на карте в реальные повороты. Полноценный map-route исполнитель пока не включён в `.bat`; не используй старый режим циклических поворотов как попытку пройти игру.
+The game window must already be running in **Classic Style**, at a fresh start/intersection, on the primary monitor (preferably fullscreen and unobscured). The script activates it automatically, but it does not launch the game or navigate the game's title menus.
 
-## Настройки и остановка
+## Try the route (experimental)
 
-По умолчанию скрипт делает до 300 шагов, идёт вперёд по 1,6 секунды, меняет направление каждые 3 шага и использует смещение мыши в 320 пикселей на поворот. Это временный режим исследования, не прохождение по карте. Для безопасной проверки чувствительности мыши (без движения вперёд) запусти:
+1. Install Python 3.10+ on Windows.
+2. Start a fresh Classic Style game and leave it at the starting intersection.
+3. Run `run_baldi_agent.bat`. It creates `.venv`, installs dependencies, activates the Baldi window, and starts route actions without an interactive `PLAY` prompt.
+4. Press **F8** to stop. Moving the mouse to the upper-left corner is also PyAutoGUI's emergency stop.
 
-```bat
-.venv\\Scripts\\python.exe .\\baldi_scripted.py --calibrate-turn --turn-pixels 320
-```
-
-Настройки можно менять при ручном запуске:
+To inspect the planned route without touching the game:
 
 ```bat
-.venv\Scripts\python.exe .\baldi_scripted.py --steps 300 --forward-seconds 1.6 --turn-pixels 320 --turn-after 3
+.venv\Scripts\python.exe .\baldi_route.py --exits
 ```
 
-Если поворот получается слишком маленьким или большим, измени `--turn-pixels` (допустимо от 50 до 1000). Для остановки нажми **F8** в любом окне, **Ctrl+C** в консоли либо перемести мышь в левый верхний угол экрана.
+Experimental controls can be adjusted manually:
 
-## Как устроен автответ
+```bat
+.venv\Scripts\python.exe .\baldi_route.py --execute --turn-pixels 320 --seconds-per-map-pixel 0.012
+```
 
-Скрипт распознаёт Think Pad по чёрному фону и большому зелёному экрану. На каждом вопросе он щёлкает экранную кнопку `0`, затем `OK`. Координаты берутся пропорционально размеру экрана. Поэтому игра должна быть видна на основном мониторе и не перекрыта другим окном.
+Do **not** use the old scheduled-turn explorer in `baldi_scripted.py` as a map route. `baldi_scripted.py --calibrate-turn` remains available for separate mouse sensitivity checks.
+
+## Tests
+
+The map planner has offline tests for reachability of all notebook rooms and exits, plus checks that simplified route segments do not cross walls:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+## Map source
+
+`assets/schoolhouse-floorplan.png` is the published Schoolhouse floor plan from [Baldi's Basics Classic Remastered Wiki — Schoolhouse](https://baldisbasics.wiki.fextralife.com/Schoolhouse). Room coordinates and the small doorway bridges are digitized in `baldi_route.py`. The diagram is a route-planning reference, not a live map feed or a localization sensor.

@@ -18,18 +18,20 @@ if not exist ".venv\Scripts\python.exe" (
 if errorlevel 1 goto :fail
 
 echo.
-echo Open a fresh Classic Style game and leave it at the starting viewpoint.
-echo This safe calibration only turns the camera once; it does not walk or use a model.
+echo Experimental open-loop map route: the agent will focus the Baldi window and move automatically.
+echo Start a fresh Classic Style game at the starting intersection before continuing.
+echo The Think Pad fallback chooses 0; this is not a guaranteed solver or victory run.
+echo Press F8 to stop at any time.
 echo.
-.venv\Scripts\python.exe .\baldi_scripted.py --calibrate-turn --turn-pixels 320
+.venv\Scripts\python.exe .\baldi_route.py --execute
 set "RESULT=%ERRORLEVEL%"
 echo.
-echo Agent exited with code %RESULT%.
+echo Route controller exited with code %RESULT%.
 pause
 exit /b %RESULT%
 
 :fail
 echo.
-echo Setup did not complete. Read the message above, fix the issue, then run this file again.
+echo Setup failed. Read the message above, correct the issue, then run this file again.
 pause
 exit /b 1
