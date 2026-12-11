@@ -1,0 +1,179 @@
+"""Rule-based Baldi's Basics controller: no Ollama, model weights, or cloud calls.
+
+The controller uses elementary image heuristics to notice the Think Pad, submits
+zero on each question, and explores by walking forward, clicking ahead, and
+turning right when the view appears blocked. It is an experimental baseline, not
+a guaranteed solver or complete maze-mapping algorithm.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import threading
+import time
+
+import mss
+import pyautogui
+import pygetwindow
+from PIL import Image, ImageChops, ImageStat
+from pynput import keyboard
+
+STOP = threading.Event()
+
+
+def stop_on_f8(key: keyboard.Key | keyboard.KeyCode | None) -> bool | None:
+    if key == keyboard.Key.f8:
+        print("\nF8: останавливаю скрипт.", flush=True)
+        STOP.set()
+        return False  # type: ignore[return-value]
+    return None
+
+
+def active_game_title(window_match: str) -> str:
+    active = pygetwindow.getActiveWindow()
+    title = active.title if active else ""
+    if not title or window_match.lower() not in title.lower():
+        raise RuntimeError(
+            f"Фокус не на игре (активное окно: {title!r}). "
+            "Щёлкни по окну Baldi и запусти скрипт снова."
+        )
+    return title
+
+
+def capture() -> Image.Image:
+    with mss.MSS() as sct:
+        monitor = sct.monitors[1]
+        shot = sct.grab(monitor)
+        return Image.frombytes("RGB", shot.size, shot.rgb)
+
+
+def detect_think_pad(image: Image.Image) -> bool:
+    """Recognize the quiz's black backdrop + large saturated-green tablet."""
+    small = image.convert("RGB").resize((100, 56))
+    px = small.load()
+    black = green = center_total = 0
+    width, height = small.size
+    for y in range(height):
+        for x in range(width):
+            r, g, b = px[x, y]
+            if r < 26 and g < 26 and b < 26:
+                black += 1
+            if 12 <= x <= 90 and 7 <= y <= 52:
+                center_total += 1
+                if g > 105 and g > r * 1.35 and g > b * 1.25:
+                    green += 1
+    return black / (width * height) > 0.16 and green / max(center_total, 1) > 0.18
+
+
+def answer_think_pad(image: Image.Image) -> None:
+    """Click 0 and OK, repeating while the quiz tablet remains visible."""
+    width, height = image.size
+    zero_xy = (round(width * 0.786), round(height * 0.66))
+    ok_xy = (round(width * 0.785), round(height * 0.795))
+    for question in range(1, 5):
+        if STOP.is_set():
+            return
+        current = capture()
+        if not detect_think_pad(current):
+            return
+        print(f"   Think Pad: отправляю ответ 0 на вопрос {question}.", flush=True)
+        pyautogui.click(*zero_xy)
+        time.sleep(0.2)
+        pyautogui.click(*ok_xy)
+        time.sleep(0.55)
+
+
+def view_change(before: Image.Image, after: Image.Image) -> float:
+    """Mean grayscale pixel change in the center of two downscaled frames."""
+    def crop(image: Image.Image) -> Image.Image:
+        w, h = image.size
+        roi = image.crop((int(w * 0.18), int(h * 0.14), int(w * 0.82), int(h * 0.88)))
+        return roi.convert("L").resize((80, 45))
+    difference = ImageChops.difference(crop(before), crop(after))
+    return ImageStat.Stat(difference).mean[0]
+
+
+def turn_right(pixels: int) -> None:
+    pyautogui.moveRel(pixels, 0, duration=0.12)
+    time.sleep(0.3)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Rule-based Baldi's Basics controller (no AI model)")
+    parser.add_argument("--steps", type=int, default=300, help="maximum exploration moves")
+    parser.add_argument("--forward-seconds", type=float, default=1.6, help="length of each forward move")
+    parser.add_argument("--turn-pixels", type=int, default=320, help="mouse movement used for a right turn")
+    parser.add_argument("--window-match", default="Baldi", help="text expected in the game window title")
+    args = parser.parse_args()
+    if not 1 <= args.steps <= 5000:
+        parser.error("--steps must be between 1 and 5000")
+    if not 0.2 <= args.forward_seconds <= 5:
+        parser.error("--forward-seconds must be between 0.2 and 5")
+    if not 50 <= args.turn_pixels <= 1000:
+        parser.error("--turn-pixels must be between 50 and 1000")
+
+    pyautogui.FAILSAFE = True
+    pyautogui.PAUSE = 0.05
+    print("Baldi rule-based explorer — без Ollama и загрузки моделей")
+    print("Логика: идти вперёд, кликать перед собой, отвечать 0 в Think Pad; если упёрся — поворот направо.")
+    print("Важно: это простой исследователь, он не знает карту и не гарантирует победу.")
+    print("Остановка: F8, Ctrl+C или мышь в левый верхний угол.")
+    confirmation = input("Открой игру. Для запуска введи PLAY: ").strip()
+    if confirmation != "PLAY":
+        print("Запуск отменён.")
+        return 0
+    print("За 8 секунд переключись в игру и щёлкни прямо по игровому окну.")
+    time.sleep(8)
+    active_game_title(args.window_match)
+
+    listener = keyboard.Listener(on_press=stop_on_f8)
+    listener.start()
+    try:
+        before = capture()
+        for step in range(1, args.steps + 1):
+            if STOP.is_set():
+                break
+            active_game_title(args.window_match)
+            if detect_think_pad(before):
+                answer_think_pad(before)
+                before = capture()
+                continue
+
+            print(f"[{step}/{args.steps}] Вперёд {args.forward_seconds:.1f} с + попытка подобрать предмет.", flush=True)
+            pyautogui.keyDown("w")
+            try:
+                time.sleep(args.forward_seconds)
+            finally:
+                pyautogui.keyUp("w")
+            # Clicking the center crosshair can collect an item directly ahead.
+            pyautogui.click()
+            time.sleep(0.15)
+            after = capture()
+            if detect_think_pad(after):
+                answer_think_pad(after)
+                before = capture()
+                continue
+
+            change = view_change(before, after)
+            if change < 2.0:
+                print(f"   Похоже, впереди стена (изменение кадра {change:.1f}); поворачиваю направо.", flush=True)
+                turn_right(args.turn_pixels)
+                after = capture()
+            before = after
+    except KeyboardInterrupt:
+        print("\nОстановлено через Ctrl+C.")
+    except pyautogui.FailSafeException:
+        print("\nСработала аварийная остановка PyAutoGUI.")
+    except RuntimeError as exc:
+        print(f"\nОстановка: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        STOP.set()
+        listener.stop()
+        pyautogui.keyUp("w")
+    print("Скрипт завершил работу.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
