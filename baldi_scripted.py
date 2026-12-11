@@ -93,7 +93,7 @@ def view_change(before: Image.Image, after: Image.Image) -> float:
     return ImageStat.Stat(difference).mean[0]
 
 
-def turn_right(pixels: int) -> None:
+def turn(pixels: int) -> None:
     pyautogui.moveRel(pixels, 0, duration=0.12)
     time.sleep(0.3)
 
@@ -102,7 +102,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Rule-based Baldi's Basics controller (no AI model)")
     parser.add_argument("--steps", type=int, default=300, help="maximum exploration moves")
     parser.add_argument("--forward-seconds", type=float, default=1.6, help="length of each forward move")
-    parser.add_argument("--turn-pixels", type=int, default=320, help="mouse movement used for a right turn")
+    parser.add_argument("--turn-pixels", type=int, default=320, help="mouse movement used for a quarter-turn")
+    parser.add_argument("--turn-after", type=int, default=3, help="turn after this many forward moves even if the path is open")
     parser.add_argument("--window-match", default="Baldi", help="text expected in the game window title")
     args = parser.parse_args()
     if not 1 <= args.steps <= 5000:
@@ -111,11 +112,13 @@ def main() -> int:
         parser.error("--forward-seconds must be between 0.2 and 5")
     if not 50 <= args.turn_pixels <= 1000:
         parser.error("--turn-pixels must be between 50 and 1000")
+    if not 1 <= args.turn_after <= 20:
+        parser.error("--turn-after must be between 1 and 20")
 
     pyautogui.FAILSAFE = True
     pyautogui.PAUSE = 0.05
     print("Baldi rule-based explorer — без Ollama и загрузки моделей")
-    print("Логика: идти вперёд, кликать перед собой, отвечать 0 в Think Pad; если упёрся — поворот направо.")
+    print(f"Логика: идти вперёд, кликать перед собой, отвечать 0; каждые {args.turn_after} шага менять направление поворотом.")
     print("Важно: это простой исследователь, он не знает карту и не гарантирует победу.")
     print("Остановка: F8, Ctrl+C или мышь в левый верхний угол.")
     confirmation = input("Открой игру. Для запуска введи PLAY: ").strip()
@@ -128,6 +131,8 @@ def main() -> int:
 
     listener = keyboard.Listener(on_press=stop_on_f8)
     listener.start()
+    forward_count = 0
+    turn_right_next = True
     try:
         before = capture()
         for step in range(1, args.steps + 1):
@@ -157,8 +162,19 @@ def main() -> int:
             change = view_change(before, after)
             if change < 2.0:
                 print(f"   Похоже, впереди стена (изменение кадра {change:.1f}); поворачиваю направо.", flush=True)
-                turn_right(args.turn_pixels)
+                turn(args.turn_pixels)
+                forward_count = 0
                 after = capture()
+            else:
+                forward_count += 1
+                if forward_count >= args.turn_after:
+                    direction = args.turn_pixels if turn_right_next else -args.turn_pixels
+                    side = "направо" if turn_right_next else "налево"
+                    print(f"   Исследовательский поворот {side} после {forward_count} прямых шагов.", flush=True)
+                    turn(direction)
+                    turn_right_next = not turn_right_next
+                    forward_count = 0
+                    after = capture()
             before = after
     except KeyboardInterrupt:
         print("\nОстановлено через Ctrl+C.")
