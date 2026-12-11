@@ -6,10 +6,11 @@ from telegram.ext import (
     ContextTypes,
 )
 import datetime
+import os
 
 # ---------- НАСТРОЙКИ ----------
-BOT_TOKEN = "8787803636:AAFwSRkXart9YXUZj-6iJfc9F24JKk654EE"
-ADMIN_ID = 8655364185  # Твой Telegram ID
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 
 # ---------- ДАННЫЕ СТРАН ----------
 countries = {
@@ -321,6 +322,11 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 # ---------- ЗАПУСК ----------
 def main():
+    if not BOT_TOKEN:
+        raise RuntimeError("Задайте BOT_TOKEN в переменных окружения.")
+    if ADMIN_ID <= 0:
+        raise RuntimeError("Задайте корректный ADMIN_ID в переменных окружения.")
+
     app = Application.builder().token(BOT_TOKEN).build()
 
     app.add_handler(CommandHandler("start", start))
