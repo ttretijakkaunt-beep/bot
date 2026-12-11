@@ -29,15 +29,20 @@ def stop_on_f8(key: keyboard.Key | keyboard.KeyCode | None) -> bool | None:
     return None
 
 
-def active_game_title(window_match: str) -> str:
-    active = pygetwindow.getActiveWindow()
-    title = active.title if active else ""
-    if not title or window_match.lower() not in title.lower():
-        raise RuntimeError(
-            f"Фокус не на игре (активное окно: {title!r}). "
-            "Щёлкни по окну Baldi и запусти скрипт снова."
-        )
-    return title
+def bring_game_to_front(window_match: str):
+    """Find and activate the game window; don't fail just because Search/console has focus."""
+    matches = pygetwindow.getWindowsWithTitle(window_match)
+    game = next((w for w in matches if window_match.lower() in w.title.lower()), None)
+    if game is None:
+        raise RuntimeError(f"Не найдено окно игры с заголовком, содержащим {window_match!r}.")
+    try:
+        if game.isMinimized:
+            game.restore()
+        game.activate()
+        time.sleep(0.15)
+    except Exception as exc:
+        raise RuntimeError(f"Не удалось активировать окно игры {game.title!r}: {exc}") from exc
+    return game
 
 
 def capture() -> Image.Image:
@@ -65,22 +70,30 @@ def detect_think_pad(image: Image.Image) -> bool:
     return black / (width * height) > 0.16 and green / max(center_total, 1) > 0.18
 
 
-def answer_think_pad(image: Image.Image) -> None:
-    """Click 0 and OK, repeating while the quiz tablet remains visible."""
+def answer_think_pad(image: Image.Image) -> bool:
+    """Submit one arbitrary answer for each of the three quiz questions, once."""
     width, height = image.size
     zero_xy = (round(width * 0.786), round(height * 0.66))
     ok_xy = (round(width * 0.785), round(height * 0.795))
-    for question in range(1, 5):
+    for question in range(1, 4):
         if STOP.is_set():
-            return
+            return False
         current = capture()
         if not detect_think_pad(current):
-            return
-        print(f"   Think Pad: отправляю ответ 0 на вопрос {question}.", flush=True)
+            break
+        print(f"   Think Pad: отправляю ответ 0 на вопрос {question}/3.", flush=True)
         pyautogui.click(*zero_xy)
-        time.sleep(0.2)
+        time.sleep(0.25)
         pyautogui.click(*ok_xy)
-        time.sleep(0.55)
+        # Give the game time to swap to the next problem before checking again.
+        time.sleep(0.8)
+    # Do not re-enter the answer loop on the same still-visible tablet.
+    deadline = time.monotonic() + 6.0
+    while time.monotonic() < deadline and not STOP.is_set():
+        if not detect_think_pad(capture()):
+            return True
+        time.sleep(0.25)
+    return False
 
 
 def view_change(before: Image.Image, after: Image.Image) -> float:
@@ -128,7 +141,7 @@ def main() -> int:
         return 0
     print("За 8 секунд переключись в игру и щёлкни прямо по игровому окну.")
     time.sleep(8)
-    active_game_title(args.window_match)
+    bring_game_to_front(args.window_match)
     if args.calibrate_turn:
         print(f"Калибровка: один поворот вправо на {args.turn_pixels} пикселей; движения вперёд не будет.", flush=True)
         turn(args.turn_pixels)
@@ -144,9 +157,10 @@ def main() -> int:
         for step in range(1, args.steps + 1):
             if STOP.is_set():
                 break
-            active_game_title(args.window_match)
+            bring_game_to_front(args.window_match)
             if detect_think_pad(before):
-                answer_think_pad(before)
+                if not answer_think_pad(before):
+                    raise RuntimeError("Think Pad не закрылся после трёх ответов; прекращаю, чтобы не спамить кликами.")
                 before = capture()
                 continue
 
@@ -161,7 +175,8 @@ def main() -> int:
             time.sleep(0.15)
             after = capture()
             if detect_think_pad(after):
-                answer_think_pad(after)
+                if not answer_think_pad(after):
+                    raise RuntimeError("Think Pad не закрылся после трёх ответов; прекращаю, чтобы не спамить кликами.")
                 before = capture()
                 continue
 
