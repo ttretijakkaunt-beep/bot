@@ -104,6 +104,7 @@ def main() -> int:
     parser.add_argument("--forward-seconds", type=float, default=1.6, help="length of each forward move")
     parser.add_argument("--turn-pixels", type=int, default=320, help="mouse movement used for a quarter-turn")
     parser.add_argument("--turn-after", type=int, default=3, help="turn after this many forward moves even if the path is open")
+    parser.add_argument("--calibrate-turn", action="store_true", help="rotate in place once, without walking")
     parser.add_argument("--window-match", default="Baldi", help="text expected in the game window title")
     args = parser.parse_args()
     if not 1 <= args.steps <= 5000:
@@ -128,6 +129,11 @@ def main() -> int:
     print("За 8 секунд переключись в игру и щёлкни прямо по игровому окну.")
     time.sleep(8)
     active_game_title(args.window_match)
+    if args.calibrate_turn:
+        print(f"Калибровка: один поворот вправо на {args.turn_pixels} пикселей; движения вперёд не будет.", flush=True)
+        turn(args.turn_pixels)
+        print("Готово. Сделай скрин игры и сравни направление с исходным кадром.", flush=True)
+        return 0
 
     listener = keyboard.Listener(on_press=stop_on_f8)
     listener.start()
