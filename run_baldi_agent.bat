@@ -18,10 +18,10 @@ if not exist ".venv\Scripts\python.exe" (
 if errorlevel 1 goto :fail
 
 echo.
-echo Start Baldi's Basics Classic Remastered and leave it open.
-echo The script does not use Ollama or download any AI model.
+echo Open a fresh Classic Style game and leave it at the starting viewpoint.
+echo This safe calibration only turns the camera once; it does not walk or use a model.
 echo.
-.venv\Scripts\python.exe .\baldi_scripted.py --steps 300
+.venv\Scripts\python.exe .\baldi_scripted.py --calibrate-turn --turn-pixels 320
 set "RESULT=%ERRORLEVEL%"
 echo.
 echo Agent exited with code %RESULT%.
