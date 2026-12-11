@@ -179,8 +179,10 @@ def main() -> int:
     except pyautogui.FailSafeException:
         print("\nСработал аварийный стоп PyAutoGUI.")
     except requests.RequestException as exc:
-        print(f"\nНе удалось связаться с Ollama: {exc}", file=sys.stderr)
-        print("Проверь, что Ollama запущен и указанная vision-модель установлена.", file=sys.stderr)
+        response = getattr(exc, "response", None)
+        detail = response.text.strip() if response is not None and response.text else str(exc)
+        print(f"\nОшибка Ollama: {detail[:2000]}", file=sys.stderr)
+        print("Проверь вывод `ollama run` и доступную системную память.", file=sys.stderr)
         return 1
     except (RuntimeError, ValueError) as exc:
         print(f"\nОстановка: {exc}", file=sys.stderr)
