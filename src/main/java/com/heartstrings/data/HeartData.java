@@ -95,6 +95,26 @@ public class HeartData {
 		this.tag.putInt("stage_" + index, value);
 	}
 
+	// --- таймер и выбор случайных реплик в чате ---
+
+	/** Тик (по возрасту), когда должна прозвучать следующая репля; -1 — ещё не настроен. */
+	public int getQuipAt() {
+		return this.tag.getIntOr("quip_at", -1);
+	}
+
+	public void setQuipAt(int tick) {
+		this.tag.putInt("quip_at", tick);
+	}
+
+	/** Последняя репля девушки (номер), чтобы не повторяться. */
+	public int getLastQuip(int index) {
+		return this.tag.getIntOr("last_quip_" + index, -1);
+	}
+
+	public void setLastQuip(int index, int line) {
+		this.tag.putInt("last_quip_" + index, line);
+	}
+
 	// --- день последнего разговора (для бонуса за диалог) ---
 
 	public int getTalkDay(int index) {

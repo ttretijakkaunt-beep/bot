@@ -8,6 +8,7 @@ import com.heartstrings.data.HeartAttachments;
 import com.heartstrings.data.HeartData;
 import com.heartstrings.entity.GirlEntity;
 import com.heartstrings.net.ModPayloads;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -46,6 +47,7 @@ public final class QuestManager {
 
 			checkSpawns(player, data);
 			checkActiveQuest(player, data, periodic);
+			checkQuips(player, data);
 			applyMarriageBuff(player, data);
 		}
 	}
@@ -79,7 +81,7 @@ public final class QuestManager {
 		}
 	}
 
-	private static void spawnGirl(ServerLevel level, ServerPlayer player, int index) {
+	public static void spawnGirl(ServerLevel level, ServerPlayer player, int index) {
 		RandomSource random = RandomSource.create();
 		double angle = random.nextDouble() * Math.PI * 2.0;
 		double distance = 8.0 + random.nextDouble() * 12.0;
@@ -329,6 +331,65 @@ public final class QuestManager {
 			case "wait" -> Math.min((data.getAge() - data.getQuestStart()) / 24000, 1);
 			default -> Math.min(data.getQuestCount(), step.count());
 		};
+	}
+
+	// ================= прикольные реплики в чате =================
+
+	/** Сколько реплик есть у каждой девушки (см. lang: heartstrings.quip.<girl>.N). */
+	private static final int QUIP_LINES = 6;
+	/** Радиус, в котором игроки слышат реплику. */
+	private static final double QUIP_RADIUS = 32.0;
+
+	/**
+	 * Периодические шуточки от девушек в чате: если рядом есть хотя бы одна
+	 * из них, случайная репля уходит всем игрокам в радиусе 32 блоков.
+	 */
+	private static void checkQuips(ServerPlayer player, HeartData data) {
+		int age = data.getAge();
+		if (age < data.getQuipAt()) {
+			return;
+		}
+		if (data.getQuipAt() < 0) {
+			// Первая настройка таймера — не спамим сразу при входе.
+			data.setQuipAt(age + 3600 + RandomSource.create().nextInt(3600));
+			return;
+		}
+		if (!(player.level() instanceof ServerLevel level)) {
+			return;
+		}
+
+		RandomSource random = RandomSource.create();
+		var near = level.getEntitiesOfClass(GirlEntity.class, player.getBoundingBox().inflate(QUIP_RADIUS));
+		if (near.isEmpty()) {
+			// Рядом никого — пробуем снова через 3 минуты.
+			data.setQuipAt(age + 3600);
+			return;
+		}
+
+		GirlEntity girl = near.get(random.nextInt(near.size()));
+		int index = girl.getGirlIndex();
+
+		// Случайная репля без повтора предыдущей.
+		int pick = random.nextInt(QUIP_LINES - 1);
+		if (pick >= data.getLastQuip(index)) {
+			pick++;
+		}
+		data.setLastQuip(index, pick);
+
+		Component text = Component.translatable("heartstrings.quip." + Girls.key(index) + "." + pick);
+		Component message = Component.literal("[").withStyle(ChatFormatting.GRAY)
+			.append(Girls.name(index).copy().withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
+			.append(Component.literal("] ").withStyle(ChatFormatting.GRAY))
+			.append(text);
+
+		for (ServerPlayer listener : level.players()) {
+			if (listener.distanceToSqr(girl) <= QUIP_RADIUS * QUIP_RADIUS) {
+				listener.displayClientMessage(message, false);
+			}
+		}
+
+		// Следующая репля через 4.5–9 минут, если рядом есть девушка.
+		data.setQuipAt(age + 5400 + random.nextInt(5400));
 	}
 
 	// ================= бонусы за брак =================

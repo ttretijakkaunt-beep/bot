@@ -1,5 +1,6 @@
 package com.heartstrings;
 
+import com.heartstrings.command.ModCommands;
 import com.heartstrings.data.HeartAttachments;
 import com.heartstrings.net.Dialogues;
 import com.heartstrings.net.ModPayloads;
@@ -46,6 +47,7 @@ public class Heartstrings implements ModInitializer {
 
 		registerCreativeTabs();
 		registerEvents();
+		ModCommands.register();
 
 		LOGGER.info("Heartstrings загружен. Девушки появятся через {} дней выживания!", SPAWN_DAYS[0]);
 	}
