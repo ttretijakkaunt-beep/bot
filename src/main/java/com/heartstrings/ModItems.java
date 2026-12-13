@@ -14,20 +14,27 @@ public final class ModItems {
 	public static final Item CHOCOLATE = register("chocolate");
 	public static final Item RING = register("ring");
 	public static final Item MEDALLION = register("medallion");
-	public static final Item GIRL_SPAWN_EGG = Registry.register(
-		BuiltInRegistries.ITEM,
-		ResourceKey.create(Registries.ITEM, Heartstrings.id("girl_spawn_egg")),
-		new SpawnEggItem(new Item.Properties().spawnEgg(ModEntities.GIRL))
-	);
+	public static final Item GIRL_SPAWN_EGG = registerSpawnEgg();
 
 	private ModItems() {
 	}
 
 	private static Item register(String path) {
+		ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Heartstrings.id(path));
+		// В 1.21.11 Item требует id в Properties (иначе NPE "Item id not set").
 		return Registry.register(
 			BuiltInRegistries.ITEM,
-			ResourceKey.create(Registries.ITEM, Heartstrings.id(path)),
-			new Item(new Item.Properties())
+			key,
+			new Item(new Item.Properties().setId(key))
+		);
+	}
+
+	private static Item registerSpawnEgg() {
+		ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Heartstrings.id("girl_spawn_egg"));
+		return Registry.register(
+			BuiltInRegistries.ITEM,
+			key,
+			new SpawnEggItem(new Item.Properties().setId(key).spawnEgg(ModEntities.GIRL))
 		);
 	}
 
