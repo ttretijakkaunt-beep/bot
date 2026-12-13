@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  checks: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -49,7 +53,7 @@ jobs:
             echo '```'
           } > errors.md
           cat errors.md >> "$GITHUB_STEP_SUMMARY"
-          grep -E "\.java:[0-9]+: error:" build.log | head -30 | while IFS= read -r line; do
+          awk '/\.java:[0-9]+: error:/{buf=$0; next} buf != "" && /^[ \t]+(symbol|location):/{gsub(/^[ \t]+/,"",buf); buf=buf " || "$0; next} buf != ""{print buf; buf=""} END{if(buf)print buf}' build.log | head -30 | while IFS= read -r line; do
             echo "::error::${line}"
           done || true
           CHECK_ID=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs" --jq '.check_runs[0].id')
