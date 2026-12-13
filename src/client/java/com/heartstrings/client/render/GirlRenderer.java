@@ -17,7 +17,8 @@ import net.minecraft.resources.Identifier;
 public class GirlRenderer extends LivingEntityRenderer<GirlEntity, GirlRenderState, PlayerModel> {
 	public GirlRenderer(EntityRendererProvider.Context context) {
 		super(context, new PlayerModel(context.bakeLayer(ModelLayers.PLAYER_SLIM), true), 0.5F);
-		this.addLayer(new ItemInHandLayer<>(this));
+		// Как в ванили (AllayRenderer, EvokerRenderer и др.): raw-конструктор.
+		this.addLayer(new ItemInHandLayer(this));
 	}
 
 	@Override
