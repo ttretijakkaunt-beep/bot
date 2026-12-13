@@ -1,0 +1,9 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"pattern": ["D", "G"],
+	"key": {
+		"D": {"item": "minecraft:diamond"},
+		"G": {"item": "minecraft:gold_ingot"}
+	},
+	"result": {"id": "heartstrings:ring", "count": 1}
+}

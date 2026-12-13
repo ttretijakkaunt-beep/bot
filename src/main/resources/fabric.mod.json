@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "heartstrings",
+	"version": "${version}",
+	"name": "Heartstrings",
+	"description": "Отношения с девушками-компаньонами: диалоги, подарки, романтические квесты и свадьбы.",
+	"authors": [
+		"ttretijakkaunt"
+	],
+	"license": "MIT",
+	"icon": "assets/heartstrings/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.heartstrings.Heartstrings"
+		],
+		"client": [
+			"com.heartstrings.client.HeartstringsClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
