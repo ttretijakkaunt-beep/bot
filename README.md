@@ -26,10 +26,15 @@
 
 ## Требования
 
+**Для игры:**
+
 - Java **21**
 - Fabric Loader **≥ 0.20.1**
 - Fabric API для 1.21.11 (например, `0.141.7+1.21.11`)
 - Minecraft **1.21.11**
+
+**Для сборки:** JDK **25** (его требует fabric-loom 1.19; сам мод
+компилируется под Java 21).
 
 ## Сборка
 
@@ -38,6 +43,10 @@
 ```
 
 Готовый мод: `build/libs/heartstrings-0.1.0.jar` (без `-dev`/`-sources`).
+
+Автосборка на GitHub Actions: каждый push в репозиторий запускает workflow
+`.github/workflows/build.yml` — готовый jar лежит в артефактах прогона
+(Actions → Build mod → Artifacts → `heartstrings-jar`).
 
 Для первой сборки нужен доступ в интернет (Gradle скачает Minecraft,
 маппинги и Fabric API). Локально: `./gradlew runClient` — запуск клиента
