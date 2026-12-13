@@ -55,13 +55,13 @@ public class Heartstrings implements ModInitializer {
 	}
 
 	private static void registerCreativeTabs() {
-		ItemGroupEvents.modifyEntriesEvent(tabKey("spawn_eggs")).register(entries -> entries.add(ModItems.GIRL_SPAWN_EGG));
+		ItemGroupEvents.modifyEntriesEvent(tabKey("spawn_eggs")).register(entries -> entries.accept(ModItems.GIRL_SPAWN_EGG));
 		ItemGroupEvents.modifyEntriesEvent(tabKey("ingredients")).register(entries -> {
-			entries.add(ModItems.BOUQUET);
-			entries.add(ModItems.RING);
-			entries.add(ModItems.MEDALLION);
+			entries.accept(ModItems.BOUQUET);
+			entries.accept(ModItems.RING);
+			entries.accept(ModItems.MEDALLION);
 		});
-		ItemGroupEvents.modifyEntriesEvent(tabKey("food_and_drinks")).register(entries -> entries.add(ModItems.CHOCOLATE));
+		ItemGroupEvents.modifyEntriesEvent(tabKey("food_and_drinks")).register(entries -> entries.accept(ModItems.CHOCOLATE));
 	}
 
 	private static ResourceKey<CreativeModeTab> tabKey(String id) {

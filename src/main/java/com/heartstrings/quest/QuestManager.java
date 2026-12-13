@@ -92,7 +92,7 @@ public final class QuestManager {
 		girl.setCustomName(Girls.name(index));
 		girl.setCustomNameVisible(true);
 		girl.setPersistenceRequired();
-		girl.moveTo(x + 0.5, y, z + 0.5, random.nextFloat() * 360.0F, 0.0F);
+		girl.snapTo(x + 0.5, y, z + 0.5, random.nextFloat() * 360.0F, 0.0F);
 		level.addFreshEntity(girl);
 
 		level.sendParticles(ParticleTypes.HEART,

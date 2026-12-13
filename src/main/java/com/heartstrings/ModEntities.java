@@ -16,9 +16,10 @@ public final class ModEntities {
 	private ModEntities() {
 	}
 
+	@SuppressWarnings("unchecked")
 	private static EntityType<GirlEntity> registerGirl() {
-		ResourceKey<EntityType<GirlEntity>> key = ResourceKey.create(Registries.ENTITY_TYPE, Heartstrings.id("girl"));
-		return Registry.register(
+		ResourceKey<EntityType<?>> key = ResourceKey.create(Registries.ENTITY_TYPE, Heartstrings.id("girl"));
+		return (EntityType<GirlEntity>) Registry.register(
 			BuiltInRegistries.ENTITY_TYPE,
 			key,
 			EntityType.Builder.of(GirlEntity::new, MobCategory.CREATURE)

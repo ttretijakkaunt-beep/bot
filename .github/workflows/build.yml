@@ -30,27 +30,31 @@ jobs:
 
       - name: Report build errors
         if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           {
-            echo "### Gradle build failed — key lines"
-            echo '```'
-            grep -nE "error:|^e: |FAILURE:|What went wrong|Caused by:|Could not|\* Try " build.log | head -80
-            echo '```'
-            echo "### What went wrong (section)"
+            echo "## Build failed"
+            echo "### What went wrong"
             echo '```'
             awk '/What went wrong:/{f=1;next} /^\* Try |Get more help/{f=0} f&&NF' build.log | head -40
             echo '```'
+            echo "### javac errors (with context)"
+            echo '```'
+            grep -E "\.java:[0-9]+: error:" -A3 build.log | head -240
+            echo '```'
             echo "### Log tail"
             echo '```'
-            tail -80 build.log
+            tail -60 build.log
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          awk '/What went wrong:/{f=1;next} /^\* Try |Get more help/{f=0} f&&NF' build.log | head -25 | while IFS= read -r line; do
+          } > errors.md
+          cat errors.md >> "$GITHUB_STEP_SUMMARY"
+          grep -E "\.java:[0-9]+: error:" build.log | head -30 | while IFS= read -r line; do
             echo "::error::${line}"
           done || true
-          grep -E "error:|Could not|Caused by:" build.log | head -20 | while IFS= read -r line; do
-            echo "::error::${line}"
-          done || true
+          CHECK_ID=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs" --jq '.check_runs[0].id')
+          jq -n --rawfile s errors.md '{output: {title: "Build failed", summary: $s}}' > output.json
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/check-runs/${CHECK_ID}" --input output.json || true
 
       - name: Upload jars
         if: success()
