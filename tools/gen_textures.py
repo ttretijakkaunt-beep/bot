@@ -337,7 +337,13 @@ def main() -> None:
     os.makedirs(ITEM_DIR, exist_ok=True)
     os.makedirs(os.path.dirname(ICON_PATH), exist_ok=True)
 
+    # Скины, присланные пользователем: генератор их не перезаписывает.
+    custom = {"miya", "kira", "nika", "luna"}
+
     for key, palette in GIRLS.items():
+        if key in custom:
+            print("girl : пропущен (пользовательский скин):", key)
+            continue
         path = os.path.join(GIRL_DIR, f"{key}.png")
         make_girl_skin(key, palette).save(path)
         print("girl :", path)
