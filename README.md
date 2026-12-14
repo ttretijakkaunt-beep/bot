@@ -58,6 +58,20 @@ https://github.com/ttretijakkaunt-beep/bot/releases/latest/download/heartstrings
 артефакт прогона тоже доступен (Actions → Build mod → Artifacts →
 `heartstrings-jar`).
 
+### Авто-обновление в папке mods (без скачиваний)
+
+Чтобы jar **сам** лежал в `mods/` и был всегда свежим:
+
+- **Полностью автоматически** — один раз выполни в PowerShell блок из
+  `tools/setup-auto-update.ps1`: он положит мод и поставит задачу,
+  обновляющую его каждые 15 минут;
+- **Вручную** — сохрани `tools/update-mod.bat` и запускай когда угодно:
+  он положит последнюю сборку в `mods/heartstrings.jar`.
+
+Оба варианта пишут один и тот же файл `mods/heartstrings.jar` — старые
+`heartstrings-0.1.0.jar` из папки mods нужно удалить, иначе лоадер
+увидит мод дважды.
+
 Для первой сборки нужен доступ в интернет (Gradle скачает Minecraft,
 маппинги и Fabric API). Локально: `./gradlew runClient` — запуск клиента
 с модом из исходников.
