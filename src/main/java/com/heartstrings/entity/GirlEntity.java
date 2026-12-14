@@ -5,6 +5,8 @@ import com.heartstrings.ModItems;
 import com.heartstrings.net.Dialogues;
 import com.heartstrings.relation.Gifts;
 import com.heartstrings.entity.goal.FollowPlayerGoal;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -134,11 +136,35 @@ public class GirlEntity extends PathfinderMob {
 	protected void addAdditionalSaveData(ValueOutput output) {
 		super.addAdditionalSaveData(output);
 		output.putBoolean("following", this.following);
+		// Без этого после перезахода у всех девушек индекс сбрасывался в 0
+		// и все выглядели как Алиса.
+		output.putInt("girl_index", this.getGirlIndex());
 	}
 
 	@Override
 	protected void readAdditionalSaveData(ValueInput input) {
 		super.readAdditionalSaveData(input);
 		this.following = input.getBooleanOr("following", false);
+		int index = input.getIntOr("girl_index", -1);
+		if (index < 0) {
+			// Миграция старых миров: индекс не сохранялся, а CustomName — да.
+			index = indexFromCustomName();
+		}
+		this.setGirlIndex(index < 0 ? 0 : Math.min(index, Girls.COUNT - 1));
+	}
+
+	/** Восстанавливает индекс из имени вида {@code girl.heartstrings.<key>}. */
+	private int indexFromCustomName() {
+		if (this.getCustomName() instanceof Component name
+				&& name.getContents() instanceof TranslatableContents tr
+				&& tr.getKey().startsWith("girl.heartstrings.")) {
+			String suffix = tr.getKey().substring("girl.heartstrings.".length());
+			for (int i = 0; i < Girls.COUNT; i++) {
+				if (Girls.KEYS[i].equals(suffix)) {
+					return i;
+				}
+			}
+		}
+		return -1;
 	}
 }
