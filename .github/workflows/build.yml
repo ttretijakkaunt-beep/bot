@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # нужен для публикации катящегося релиза (one-click jar)
   checks: write
 
 jobs:
@@ -67,3 +67,23 @@ jobs:
           name: heartstrings-jar
           path: build/libs/*.jar
           if-no-files-found: error
+
+      # Катящийся релиз: одна постоянная ссылка на свежий jar.
+      # https://github.com/<repo>/releases/latest/download/heartstrings.jar
+      - name: Publish rolling release (one-click download)
+        if: success() && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          JAR=$(ls build/libs/*.jar | grep -v -e sources -e dev | head -1)
+          cp "$JAR" heartstrings.jar
+          if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload latest heartstrings.jar --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create latest heartstrings.jar \
+              --title "Heartstrings — latest build" \
+              --notes "Катящийся релиз: каждая зелёная сборка заменяет heartstrings.jar. Скачивай по ссылке: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/heartstrings.jar" \
+              --repo "$GITHUB_REPOSITORY"
+          fi
+          echo "Release asset updated." >> "$GITHUB_STEP_SUMMARY"
+          echo "One-click: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/heartstrings.jar" >> "$GITHUB_STEP_SUMMARY"

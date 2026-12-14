@@ -48,9 +48,15 @@
 
 Готовый мод: `build/libs/heartstrings-0.1.0.jar` (без `-dev`/`-sources`).
 
+**Скачать свежую сборку в один клик** (постоянная ссылка, обновляется
+каждой зелёной сборкой):
+
+https://github.com/ttretijakkaunt-beep/bot/releases/latest/download/heartstrings.jar
+
 Автосборка на GitHub Actions: каждый push в репозиторий запускает workflow
-`.github/workflows/build.yml` — готовый jar лежит в артефактах прогона
-(Actions → Build mod → Artifacts → `heartstrings-jar`).
+`.github/workflows/build.yml` — он же обновляет релиз `latest` выше;
+артефакт прогона тоже доступен (Actions → Build mod → Artifacts →
+`heartstrings-jar`).
 
 Для первой сборки нужен доступ в интернет (Gradle скачает Minecraft,
 маппинги и Fabric API). Локально: `./gradlew runClient` — запуск клиента

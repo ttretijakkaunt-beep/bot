@@ -55,6 +55,17 @@ GIRLS = {
 
 
 def make_girl_skin(key: str, p: dict) -> Image.Image:
+    """Скин 64x64 по ваничной раскладке UV (слой PLAYER_SLIM).
+
+    Раскладка граней куба при texOffs(u, v) и размерах (w, h, d):
+      top    = (u+d, v, w, d)      bottom = (u+d+w, v, w, d)
+      right  = (u, v+d, d, h)      front  = (u+d, v+d, w, h)
+      left   = (u+d+w, v+d, d, h)  back   = (u+d+w+d, v+d, w, h)
+    Лицо головы = (8, 8, 8, 8) — подтверждено vanilla PlayerFaceRenderer
+    (SKIN_HEAD_U/V = 8/8). Геометрия граней — из PlayerModel.createMesh
+    (slim: руки 3px, texOffs правой (40,16), левой (32,48); ноги (0,16)
+    и (16,48)).
+    """
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
 
@@ -64,60 +75,101 @@ def make_girl_skin(key: str, p: dict) -> Image.Image:
     def rect(x, y, w, h, c):
         d.rectangle([x, y, x + w - 1, y + h - 1], fill=c)
 
-    # --- Голова (front 8,0 / top 8,8 / right 0,8 / left 16,8 / back 24,8) ---
-    rect(8, 0, 8, 8, skin)      # лицо
-    rect(8, 8, 8, 8, hair)      # макушка
-    rect(0, 8, 8, 8, hair)      # правая сторона
-    rect(16, 8, 8, 8, hair)     # левая сторона
-    rect(24, 8, 8, 8, hair)     # затылок
+    def shade(c, f):
+        return tuple(max(0, min(255, int(round(v * f)))) for v in c)
 
-    # лоб (чёлка)
-    rect(8, 0, 8, fringe, hair)
-    # боковые пряди на лице
-    rect(8, 0, 1, sides, hair)
-    rect(15, 0, 1, sides, hair)
+    # ---------- Голова: texOffs(0,0), 8x8x8 ----------
+    rect(8, 0, 8, 8, hair)                          # макушка
+    rect(16, 0, 8, 8, skin)                         # низ головы (шея)
+    rect(0, 8, 8, 8, shade(hair, 0.92))             # право
+    rect(8, 8, 8, 8, skin)                          # ЛИЦО (8,8)!
+    rect(16, 8, 8, 8, shade(hair, 0.92))            # лево
+    rect(24, 8, 8, 8, shade(hair, 0.85))            # затылок
 
-    # глаза (2x2): белок + радужка
+    # чёлка и боковые пряди поверх лица
+    rect(8, 8, 8, fringe, hair)
+    rect(8, 8, 1, sides, hair)
+    rect(15, 8, 1, sides, hair)
+
+    # глаза (белок + радужка), румянец, рот — строки 12..14
     for ex in (10, 13):
-        rect(ex, 4, 2, 2, (245, 245, 245))
-        rect(ex + (1 if key != "luna" else 0), 4, 1, 2, eye)
-    # румянец / рот
-    rect(11, 6, 2, 1, (214, 150, 140))
+        rect(ex, 12, 2, 2, (245, 245, 245))
+        rect(ex + 1, 12, 1, 2, eye)
+    rect(9, 14, 1, 1, (244, 168, 170))
+    rect(14, 14, 1, 1, (244, 168, 170))
+    rect(11, 14, 2, 1, (206, 120, 120))
 
-    # --- Шляпа (второй слой волос) ---
-    rect(40, 0, 8, max(1, fringe - 1), hair)          # чёлка спереди
-    rect(32, 8, 24, 8, hair)                          # стороны + затылок объёмом
-    rect(56, 8, 8, 8, hair)
+    # ---------- Шляпа (объём волос): texOffs(32,0) ----------
+    rect(40, 0, 8, 8, hair)                         # макушка
+    rect(48, 0, 8, 8, shade(hair, 0.8))             # низ (у шеи)
+    rect(32, 8, 8, 8, shade(hair, 0.95))            # право
+    rect(40, 8, 8, max(1, fringe), hair)            # чёлка спереди
+    rect(40, 8, 1, sides, hair)                     # прядь-рамка
+    rect(47, 8, 1, sides, hair)
+    rect(48, 8, 8, 8, shade(hair, 0.95))            # лево
+    rect(56, 8, 8, 8, shade(hair, 0.9))             # затылок
 
-    # --- Торс и руки (front 20,16 / back 32,16 / руки 40 и 44) ---
-    rect(16, 16, 32, 16, top)
-    # воротник
-    rect(20, 16, 8, 1, accent)
-    # детали по девушкам
-    if key == "alisa":        # клякса от краски
-        rect(23, 19, 1, 1, (220, 90, 120))
-        rect(25, 22, 1, 1, (240, 200, 80))
-        rect(22, 24, 1, 1, (90, 140, 220))
+    # ---------- Торс: texOffs(16,16), 8x12x4 ----------
+    rect(20, 16, 8, 4, top)                         # плечи (верх)
+    rect(28, 16, 8, 4, shade(top, 0.75))            # низ торса
+    rect(16, 20, 4, 12, shade(top, 0.92))           # право
+    rect(20, 20, 8, 12, top)                        # грудь (front)
+    rect(28, 20, 4, 12, shade(top, 0.92))           # лево
+    rect(32, 20, 8, 12, shade(top, 0.85))           # спинка
+
+    rect(20, 20, 8, 1, accent)                      # воротник
+    if key == "alisa":        # кляксы от краски
+        rect(23, 23, 1, 1, (220, 90, 120))
+        rect(25, 26, 1, 1, (240, 200, 80))
+        rect(22, 28, 1, 1, (90, 140, 220))
     elif key == "miya":       # пояс
-        rect(20, 26, 8, 2, (50, 34, 30))
+        rect(20, 28, 8, 2, (50, 34, 30))
     elif key == "kira":       # звезда на груди
-        rect(23, 19, 2, 2, accent)
-        rect(24, 18, 1, 4, accent)
-        rect(22, 20, 5, 1, accent)
+        rect(23, 23, 2, 2, accent)
+        rect(24, 22, 1, 4, accent)
+        rect(22, 24, 5, 1, accent)
     elif key == "nika":       # фартук
-        rect(22, 20, 4, 8, (250, 246, 240))
-        rect(22, 20, 4, 1, (230, 220, 210))
-    elif key == "luna":       # серебряная полоса
-        rect(20, 21, 8, 1, accent)
-        rect(20, 24, 8, 1, accent)
+        rect(22, 24, 4, 7, (250, 246, 240))
+        rect(22, 24, 4, 1, (230, 220, 210))
+    elif key == "luna":       # серебряные полосы
+        rect(20, 23, 8, 1, accent)
+        rect(20, 26, 8, 1, accent)
+    # пряди волос падают на спину
+    rect(32, 20, 8, min(6, max(2, sides - 1)), hair)
 
-    # руки: рукава до 23, кисти 24-27
-    rect(40, 16, 8, 8, top)
-    rect(40, 24, 8, 4, skin)
+    # ---------- Руки slim: texOffs (40,16) и (32,48), 3x12x4 ----------
+    def arm(u, v):
+        rect(u + 4, v, 3, 4, shade(top, 0.95))          # верх плеча
+        rect(u + 7, v, 3, 4, skin)                      # кончики пальцев (низ)
+        rect(u, v + 4, 4, 12, shade(top, 0.92))         # право
+        rect(u + 4, v + 4, 3, 12, top)                  # перед (рукав)
+        rect(u + 7, v + 4, 4, 12, shade(top, 0.92))     # лево
+        rect(u + 11, v + 4, 3, 12, shade(top, 0.85))    # назад
+        # кисти: нижние 4 строки всех боковых граней
+        rect(u, v + 12, 4, 4, skin)
+        rect(u + 4, v + 12, 3, 4, skin)
+        rect(u + 7, v + 12, 4, 4, skin)
+        rect(u + 11, v + 12, 3, 4, skin)
 
-    # --- Ноги (32..47) ---
-    rect(0, 32, 32, 16, bottom)
-    rect(0, 44, 32, 4, shoe)   # ботинки
+    arm(40, 16)   # правая
+    arm(32, 48)   # левая
+
+    # ---------- Ноги: texOffs (0,16) и (16,48), 4x12x4 ----------
+    def leg(u, v):
+        rect(u + 4, v, 4, 4, shade(bottom, 0.95))        # бедро (верх)
+        rect(u + 8, v, 4, 4, shoe)                      # подошва (низ)
+        rect(u, v + 4, 4, 12, shade(bottom, 0.92))       # право
+        rect(u + 4, v + 4, 4, 12, bottom)               # перед
+        rect(u + 8, v + 4, 4, 12, shade(bottom, 0.92))   # лево
+        rect(u + 12, v + 4, 4, 12, shade(bottom, 0.85))  # назад
+        # ботинки: нижние 3 строки боковых граней
+        rect(u, v + 13, 4, 3, shoe)
+        rect(u + 4, v + 13, 4, 3, shoe)
+        rect(u + 8, v + 13, 4, 3, shoe)
+        rect(u + 12, v + 13, 4, 3, shoe)
+
+    leg(0, 16)    # правая
+    leg(16, 48)   # левая
 
     return img
 
