@@ -244,11 +244,8 @@ public class GirlEntity extends PathfinderMob {
 	}
 
 	@Override
-	protected void customServerAiStep() {
-		super.customServerAiStep();
-		if (!(this.level() instanceof ServerLevel level)) {
-			return;
-		}
+	protected void customServerAiStep(ServerLevel level) {
+		super.customServerAiStep(level);
 
 		// Прятки: время вышло или игрок подошёл вплотную.
 		if (this.hiding) {

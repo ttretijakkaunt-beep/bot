@@ -471,13 +471,13 @@ public final class QuestManager {
 		String key = null;
 		if (data.getPrevHealth() >= 0 && player.getHealth() < data.getPrevHealth() - 0.5F) {
 			key = pickLine("heartstrings.ctx.hurt", 2);
-		} else if (player.foodData.getFoodLevel() <= 6) {
+		} else if (player.getFoodData().getFoodLevel() <= 6) {
 			key = pickLine("heartstrings.ctx.hunger", 2);
 		} else if (level.isThundering()) {
 			key = "heartstrings.ctx.thunder.0";
 		} else if (level.isRaining()) {
 			key = pickLine("heartstrings.ctx.rain", 2);
-		} else if (level.isNight()) {
+		} else if (isNight(level)) {
 			key = pickLine("heartstrings.ctx.night", 2);
 		}
 		if (key == null) {
@@ -495,6 +495,12 @@ public final class QuestManager {
 
 	private static String pickLine(String base, int count) {
 		return base + "." + RandomSource.create().nextInt(count);
+	}
+
+	/** Ночь по игровому времени суток (в 1.21.11 у Level нет isNight). */
+	private static boolean isNight(ServerLevel level) {
+		long time = level.getDayTime() % 24000L;
+		return time >= 13000L && time < 23000L;
 	}
 
 	// ================= свидания и дневные задания =================
@@ -696,7 +702,7 @@ public final class QuestManager {
 		boolean wifeNear = girl != null && mood != 3;
 
 		// Перк Ники: сытость выросла рядом с ней → насыщение.
-		int food = player.foodData.getFoodLevel();
+		int food = player.getFoodData().getFoodLevel();
 		if (married == 3 && wifeNear && data.getPrevFood() >= 0 && food > data.getPrevFood()) {
 			player.addEffect(new MobEffectInstance(MobEffects.SATURATION, 100, 0));
 		}
