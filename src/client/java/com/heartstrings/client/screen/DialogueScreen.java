@@ -145,13 +145,14 @@ public class DialogueScreen extends Screen {
 			: ((this.data.flags() & ModPayloads.FLAG_MARRIED) != 0 ? 0xFFFFD700 : 0xFF55FFFF);
 		graphics.drawString(this.font, this.title, this.panelX + PAD, this.panelTop + 4, nameColor, true);
 
-		// Чип настроения справа.
+		// Чип настроения справа. Важно: drawString в 1.21.11 не рисует текст
+		// с нулевой альфой — цвета всегда 0xFFRRGGBB.
 		Component moodText = Component.translatable("heartstrings.mood." + mood);
 		int moodColor = switch (mood) {
-			case 3 -> 0xFF5555;
-			case 2 -> 0xFFAA00;
-			case 1 -> 0x55FF55;
-			default -> 0x999999;
+			case 3 -> 0xFFFF5555;
+			case 2 -> 0xFFFFAA00;
+			case 1 -> 0xFF55FF55;
+			default -> 0xFF999999;
 		};
 		int moodWidth = this.font.width(moodText.getString());
 		int chipX = right - PAD - moodWidth - 8;
@@ -161,7 +162,7 @@ public class DialogueScreen extends Screen {
 		// Сердечки близости и уровень отношений.
 		graphics.drawString(this.font, this.heartsLine(), this.panelX + PAD, this.panelTop + 16, 0xFFFF5577, true);
 		String tier = Component.translatable("heartstrings.level." + this.data.tier()).getString();
-		graphics.drawString(this.font, tier, right - PAD - this.font.width(tier), this.panelTop + 16, 0x999999, true);
+		graphics.drawString(this.font, tier, right - PAD - this.font.width(tier), this.panelTop + 16, 0xFF999999, true);
 
 		// Разделитель.
 		graphics.fill(this.panelX + PAD, this.panelTop + 27, right - PAD, this.panelTop + 28, 0x33FFFFFF);
@@ -175,7 +176,7 @@ public class DialogueScreen extends Screen {
 
 		// Подсказка закрытия.
 		graphics.drawString(this.font, "ESC", right - PAD - this.font.width("ESC"),
-			this.panelBottom - 9, 0x666666, false);
+			this.panelBottom - 9, 0xFF666666, false);
 
 		// Кнопки (виджеты) — поверх панели.
 		super.render(graphics, mouseX, mouseY, delta);
@@ -214,7 +215,7 @@ public class DialogueScreen extends Screen {
 			boolean hover = this.isHovered() || this.isFocused();
 
 			// Фон кнопки.
-			graphics.fill(x, y, x + w, y + h, hover ? 0xE82C2C48 : 0xA8141422);
+			graphics.fill(x, y, x + w, y + h, hover ? 0xE82C2C48 : 0xC01A1A32);
 			// Цветной маркер действия слева.
 			graphics.fill(x + 4, y + 3, x + 7, y + h - 3, this.accent);
 			// Рамка при наведении/фокусе.
@@ -227,7 +228,7 @@ public class DialogueScreen extends Screen {
 
 			Font font = Minecraft.getInstance().font;
 			int textY = y + (h - 8) / 2;
-			graphics.drawString(font, this.getMessage(), x + 12, textY, hover ? 0xFFFFFF : 0xE0E0E0, true);
+			graphics.drawString(font, this.getMessage(), x + 12, textY, hover ? 0xFFFFFFFF : 0xFFE0E0E0, true);
 		}
 	}
 }

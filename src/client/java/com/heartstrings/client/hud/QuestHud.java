@@ -38,7 +38,8 @@ public final class QuestHud {
 		int width = Math.max(font.width(title), font.width(step)) + 10;
 
 		graphics.fill(x - 4, y - 4, x - 4 + width, y + 24, 0x66000000);
-		graphics.drawString(font, title, x, y, 0xFFD700);
-		graphics.drawString(font, step, x, y + 11, 0xE0E0E0);
+		// Цвета с нулевой альфой drawString в 1.21.11 не рисует — только 0xFFRRGGBB.
+		graphics.drawString(font, title, x, y, 0xFFFFD700);
+		graphics.drawString(font, step, x, y + 11, 0xFFE0E0E0);
 	}
 }
