@@ -25,6 +25,18 @@ public final class Gifts {
 		data.addAffinity(index, delta);
 		held.shrink(1);
 
+		// Эмоции: нелюбимый подарок обижает, любимый — радует, обычный примиряет.
+		int day = data.getAge() / 24000;
+		if (delta < 0) {
+			data.setMood(index, 3);
+		} else if (delta >= 14) {
+			data.setMood(index, 1);
+		} else {
+			int mood = data.updateMood(index, day);
+			data.setMood(index, mood == 3 ? 0 : Math.max(mood, 1));
+		}
+		data.setActDay(index, day);
+
 		String key = delta < 0 ? "heartstrings.gift.hated" : (delta >= 14 ? "heartstrings.gift.loved" : "heartstrings.gift.ok");
 		Component message = Component.translatable(key, Girls.name(index), String.valueOf(delta));
 		player.displayClientMessage(message, true);

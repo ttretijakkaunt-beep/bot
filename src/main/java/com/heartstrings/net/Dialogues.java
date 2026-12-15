@@ -30,6 +30,13 @@ public final class Dialogues {
 
 	/** Открыть диалог (ПКМ по девушке с пустой рукой). */
 	public static void open(GirlEntity girl, ServerPlayer player) {
+		// Обиженная девушка встречает с дымом — видно сразу.
+		HeartData data = HeartAttachments.get(player);
+		if (data.updateMood(girl.getGirlIndex(), data.getAge() / 24000) == 3
+				&& girl.level() instanceof ServerLevel level) {
+			level.sendParticles(ParticleTypes.SMOKE,
+				girl.getX(), girl.getY() + 1.6, girl.getZ(), 6, 0.25, 0.25, 0.25, 0.01);
+		}
 		send(player, compose(girl, player, null));
 	}
 
@@ -39,13 +46,28 @@ public final class Dialogues {
 		if (!(entity instanceof GirlEntity girl)) {
 			return;
 		}
+		int index = girl.getGirlIndex();
+
+		// Любой не-ответ прерывает идущую викторину.
+		HeartData data = HeartAttachments.get(player);
+		if (data.getQuizGirl() == index && data.getQuizRound() < 3 && !choice.startsWith("ans.")) {
+			data.setQuizGirl(-1);
+		}
 
 		switch (choice) {
 			case "talk" -> talk(girl, player);
 			case "quest" -> quest(girl, player);
 			case "follow" -> follow(girl, player);
 			case "propose" -> propose(girl, player);
+			case "walk" -> walk(girl, player);
+			case "quiz" -> quiz(girl, player);
+			case "hide" -> hide(girl, player);
+			case "sethome" -> setHome(girl, player);
+			case "gohome" -> goHome(girl, player);
 			default -> {
+				if (choice.startsWith("ans.")) {
+					quizAnswer(girl, player, choice);
+				}
 				// "bye" и неизвестные — просто закрываем
 				return;
 			}
@@ -57,12 +79,27 @@ public final class Dialogues {
 	private static void talk(GirlEntity girl, ServerPlayer player) {
 		int index = girl.getGirlIndex();
 		HeartData data = HeartAttachments.get(player);
+		int day = data.getAge() / 24000;
+		int mood = data.updateMood(index, day);
+		data.setActDay(index, day);
+
+		if (mood == 3) {
+			// Обиделась: не общается, пока не примирят подарком/временем.
+			send(player, compose(girl, player, "heartstrings.dialogue.cold"));
+			return;
+		}
 
 		// Шаг квеста «поговорить с ней».
 		QuestManager.tryTalkStep(player);
+		// Дневное задание «поговорить с девушкой».
+		QuestManager.dailyTalk(player, index);
+
+		if (mood == 2) {
+			// Поговорил — грусть прошла.
+			data.setMood(index, 0);
+		}
 
 		// Бонус за первый разговор в игровой сутки.
-		int day = data.getAge() / 24000;
 		if (data.getTalkDay(index) != day) {
 			data.setTalkDay(index, day);
 			data.addAffinity(index, 1);
@@ -79,6 +116,11 @@ public final class Dialogues {
 		int index = girl.getGirlIndex();
 		HeartData data = HeartAttachments.get(player);
 		String messageKey;
+
+		if (data.updateMood(index, data.getAge() / 24000) == 3) {
+			send(player, compose(girl, player, "heartstrings.dialogue.cold"));
+			return;
+		}
 
 		if (data.getQuestGirl() == index && data.isQuestReady()) {
 			// Сдача главы.
@@ -110,6 +152,11 @@ public final class Dialogues {
 	// ============================ следование ============================
 
 	private static void follow(GirlEntity girl, ServerPlayer player) {
+		HeartData data = HeartAttachments.get(player);
+		if (data.updateMood(girl.getGirlIndex(), data.getAge() / 24000) == 3) {
+			send(player, compose(girl, player, "heartstrings.dialogue.cold"));
+			return;
+		}
 		girl.setFollowing(!girl.isFollowing());
 		String key = girl.isFollowing() ? "heartstrings.dialogue.follow_on" : "heartstrings.dialogue.follow_off";
 		send(player, compose(girl, player, key));
@@ -128,6 +175,11 @@ public final class Dialogues {
 		}
 		if (data.getAffinity(index) < 80) {
 			send(player, compose(girl, player, "heartstrings.propose.too_early"));
+			return;
+		}
+		if (data.updateMood(index, data.getAge() / 24000) == 3) {
+			// Обиженную не предлагают.
+			send(player, compose(girl, player, "heartstrings.dialogue.cold"));
 			return;
 		}
 		if (!consumeRing(player)) {
@@ -158,6 +210,156 @@ public final class Dialogues {
 		return false;
 	}
 
+	// ============================ свидания и прятки ============================
+
+	/** Флирт-викторина: три вопроса в день, за каждый верный ответ +2 близости. */
+	private static final int[] QUIZ_CORRECT = {0, 1, 0, 1, 1, 2, 1, 0, 1};
+	private static final int QUIZ_QUESTIONS = 9;
+
+	/** Прогулка: следовать 5 минут и набрать вместе 100 блоков → +5 близости. */
+	private static void walk(GirlEntity girl, ServerPlayer player) {
+		int index = girl.getGirlIndex();
+		HeartData data = HeartAttachments.get(player);
+		if (data.updateMood(index, data.getAge() / 24000) == 3) {
+			send(player, compose(girl, player, "heartstrings.dialogue.cold"));
+			return;
+		}
+		data.setWalkGirl(index);
+		data.setWalkUntil(data.getAge() + 6000);
+		data.setWalkDist(0);
+		data.setWalkPos(girl.getX(), girl.getY(), girl.getZ());
+		girl.setFollowing(true);
+		send(player, compose(girl, player, "heartstrings.walk.start"));
+	}
+
+	private static void quiz(GirlEntity girl, ServerPlayer player) {
+		int index = girl.getGirlIndex();
+		HeartData data = HeartAttachments.get(player);
+		int day = data.getAge() / 24000;
+		if (data.updateMood(index, day) == 3) {
+			send(player, compose(girl, player, "heartstrings.dialogue.cold"));
+			return;
+		}
+		if (data.getQuizGirl() == index && data.getQuizRound() < 3) {
+			// Продолжение начатой викторины.
+			send(player, compose(girl, player, null));
+			return;
+		}
+		if (data.getQuizGirl() >= 0) {
+			send(player, compose(girl, player, "heartstrings.quiz.busy"));
+			return;
+		}
+		if (data.getQuizDay() == day) {
+			send(player, compose(girl, player, "heartstrings.quiz.cooldown"));
+			return;
+		}
+		data.setQuizGirl(index);
+		data.setQuizRound(0);
+		data.setQuizScore(0);
+		data.setQuizDay(day);
+		data.setQuizQ(pickQuizQuestion(data, -1));
+		send(player, compose(girl, player, null));
+	}
+
+	private static int pickQuizQuestion(HeartData data, int previous) {
+		int q = RandomSource.create().nextInt(QUIZ_QUESTIONS);
+		return q == previous ? (q + 1) % QUIZ_QUESTIONS : q;
+	}
+
+	private static void quizAnswer(GirlEntity girl, ServerPlayer player, String choice) {
+		int index = girl.getGirlIndex();
+		HeartData data = HeartAttachments.get(player);
+		String[] parts = choice.split("\\.");
+		if (parts.length != 3 || data.getQuizGirl() != index || data.getQuizRound() >= 3) {
+			return;
+		}
+		int q;
+		int answer;
+		try {
+			q = Integer.parseInt(parts[1]);
+			answer = Integer.parseInt(parts[2]);
+		} catch (NumberFormatException e) {
+			return;
+		}
+		if (q != data.getQuizQ() || q < 0 || q >= QUIZ_QUESTIONS || answer < 0 || answer > 2) {
+			return;
+		}
+
+		int score = data.getQuizScore();
+		if (answer == QUIZ_CORRECT[q]) {
+			score++;
+		}
+		data.setQuizScore(score);
+		int round = data.getQuizRound() + 1;
+		data.setQuizRound(round);
+
+		if (round < 3) {
+			data.setQuizQ(pickQuizQuestion(data, q));
+			send(player, compose(girl, player, null));
+			return;
+		}
+
+		// Итог викторины: очки ×2 близости.
+		int reward = score * 2;
+		int day = data.getAge() / 24000;
+		data.addAffinity(index, reward);
+		if (score >= 2) {
+			data.setMood(index, 1);
+		}
+		data.setActDay(index, day);
+		data.setQuizGirl(-1);
+		data.setQuizRound(0);
+		player.displayClientMessage(
+			Component.translatable("heartstrings.quiz.done_chat", Girls.name(index), String.valueOf(reward)), true);
+		send(player, compose(girl, player, "heartstrings.quiz.done"));
+	}
+
+	/** Прятки: имя прячется, девушка убегает на 20-40 блоков, искать 2 минуты. */
+	private static void hide(GirlEntity girl, ServerPlayer player) {
+		int index = girl.getGirlIndex();
+		HeartData data = HeartAttachments.get(player);
+		if (data.updateMood(index, data.getAge() / 24000) == 3) {
+			send(player, compose(girl, player, "heartstrings.dialogue.cold"));
+			return;
+		}
+		girl.setFollowing(false);
+		girl.startHide();
+		send(player, compose(girl, player, "heartstrings.hide.start"));
+	}
+
+	// ============================ дом ============================
+
+	private static void setHome(GirlEntity girl, ServerPlayer player) {
+		int index = girl.getGirlIndex();
+		HeartData data = HeartAttachments.get(player);
+		if (!data.isMarried(index)) {
+			return;
+		}
+		if (data.updateMood(index, data.getAge() / 24000) == 3) {
+			send(player, compose(girl, player, "heartstrings.dialogue.cold"));
+			return;
+		}
+		girl.setHome(girl.getX(), girl.getY(), girl.getZ());
+		girl.setFollowing(false);
+		send(player, compose(girl, player, "heartstrings.home.set"));
+	}
+
+	private static void goHome(GirlEntity girl, ServerPlayer player) {
+		int index = girl.getGirlIndex();
+		HeartData data = HeartAttachments.get(player);
+		if (!data.isMarried(index)) {
+			return;
+		}
+		if (!girl.hasHome()) {
+			send(player, compose(girl, player, "heartstrings.home.set"));
+			return;
+		}
+		girl.setFollowing(false);
+		double[] home = girl.getHome();
+		girl.snapTo(home[0], home[1], home[2], girl.getYRot(), 0.0F);
+		send(player, compose(girl, player, "heartstrings.home.sent"));
+	}
+
 	// ============================ сборка экрана ============================
 
 	private static ModPayloads.OpenDialogue compose(GirlEntity girl, ServerPlayer player, String forcedMessageKey) {
@@ -167,8 +369,11 @@ public final class Dialogues {
 		int affinity = data.getAffinity(index);
 		int tier = tierOf(affinity);
 		boolean married = data.isMarried(index);
-		boolean canPropose = !married && affinity >= 80;
+		int day = data.getAge() / 24000;
+		int mood = data.updateMood(index, day);
+		boolean canPropose = !married && affinity >= 80 && mood != 3;
 		boolean following = girl.isFollowing();
+		boolean quizActive = data.getQuizGirl() == index && data.getQuizRound() < 3;
 
 		boolean activeHere = data.getQuestGirl() == index;
 		boolean ready = activeHere && data.isQuestReady();
@@ -186,7 +391,11 @@ public final class Dialogues {
 
 		String messageKey = forcedMessageKey;
 		if (messageKey == null) {
-			if (ready) {
+			if (quizActive && data.getQuizQ() >= 0) {
+				messageKey = "heartstrings.quiz.q" + data.getQuizQ();
+			} else if (mood == 3) {
+				messageKey = "heartstrings.dialogue.cold_greet";
+			} else if (ready) {
 				messageKey = Quests.get(index, data.getQuestChapter()).readyKey();
 			} else if (activeHere) {
 				messageKey = "heartstrings.dialogue.quest_progress";
@@ -201,18 +410,42 @@ public final class Dialogues {
 
 		List<String> options = new ArrayList<>();
 		options.add("talk");
-		if (ready || activeHere || available) {
-			options.add("quest");
+		if (quizActive) {
+			// Во время викторины — только варианты ответа.
+			int q = data.getQuizQ();
+			if (q >= 0) {
+				options.add("ans." + q + ".0");
+				options.add("ans." + q + ".1");
+				options.add("ans." + q + ".2");
+			}
+			options.add("bye");
+			return new ModPayloads.OpenDialogue(
+				girl.getId(), index, affinity, tier, flags,
+				messageKey, new String[0], options.toArray(new String[0]), mood
+			);
 		}
-		options.add("follow");
-		if (canPropose) {
-			options.add("propose");
+		if (mood != 3) {
+			if (ready || activeHere || available) {
+				options.add("quest");
+			}
+			options.add("follow");
+			if (!girl.isHiding()) {
+				options.add("walk");
+				options.add("quiz");
+				options.add("hide");
+			}
+			if (married) {
+				options.add(girl.hasHome() ? "gohome" : "sethome");
+			}
+			if (canPropose) {
+				options.add("propose");
+			}
 		}
 		options.add("bye");
 
 		return new ModPayloads.OpenDialogue(
 			girl.getId(), index, affinity, tier, flags,
-			messageKey, new String[0], options.toArray(new String[0])
+			messageKey, new String[0], options.toArray(new String[0]), mood
 		);
 	}
 

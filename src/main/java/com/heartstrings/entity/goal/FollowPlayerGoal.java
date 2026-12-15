@@ -29,7 +29,7 @@ public class FollowPlayerGoal extends Goal {
 
 	@Override
 	public boolean canUse() {
-		if (!(this.mob instanceof GirlEntity girl) || !girl.isFollowing()) {
+		if (!(this.mob instanceof GirlEntity girl) || !girl.isFollowing() || girl.isHiding()) {
 			return false;
 		}
 		if (!(this.mob.level() instanceof ServerLevel serverLevel)) {
@@ -62,7 +62,7 @@ public class FollowPlayerGoal extends Goal {
 		if (this.target == null || !this.target.isAlive()) {
 			return false;
 		}
-		if (!(this.mob instanceof GirlEntity girl) || !girl.isFollowing()) {
+		if (!(this.mob instanceof GirlEntity girl) || !girl.isFollowing() || girl.isHiding()) {
 			return false;
 		}
 		return this.target.distanceToSqr(this.mob) < FOLLOW_DISTANCE * FOLLOW_DISTANCE;

@@ -42,6 +42,16 @@ public class GirlEntity extends PathfinderMob {
 
 	private boolean following = false;
 
+	/** Прячется (прятки): до какого gameTime. */
+	private boolean hiding = false;
+	private long hidingUntil = 0L;
+
+	/** Дом, приглашённый женой (координаты точки, куда её возвращать). */
+	private boolean hasHome = false;
+	private double homeX = 0.0;
+	private double homeY = 0.0;
+	private double homeZ = 0.0;
+
 	public GirlEntity(EntityType<? extends GirlEntity> entityType, Level level) {
 		super(entityType, level);
 	}
@@ -139,18 +149,128 @@ public class GirlEntity extends PathfinderMob {
 		// Без этого после перезахода у всех девушек индекс сбрасывался в 0
 		// и все выглядели как Алиса.
 		output.putInt("girl_index", this.getGirlIndex());
+		output.putBoolean("hiding", this.hiding);
+		output.putLong("hide_until", this.hidingUntil);
+		output.putBoolean("has_home", this.hasHome);
+		output.putDouble("home_x", this.homeX);
+		output.putDouble("home_y", this.homeY);
+		output.putDouble("home_z", this.homeZ);
 	}
 
 	@Override
 	protected void readAdditionalSaveData(ValueInput input) {
 		super.readAdditionalSaveData(input);
 		this.following = input.getBooleanOr("following", false);
+		this.hiding = input.getBooleanOr("hiding", false);
+		this.hidingUntil = input.getLongOr("hide_until", 0L);
+		this.hasHome = input.getBooleanOr("has_home", false);
+		this.homeX = input.getDoubleOr("home_x", 0.0);
+		this.homeY = input.getDoubleOr("home_y", 0.0);
+		this.homeZ = input.getDoubleOr("home_z", 0.0);
 		int index = input.getIntOr("girl_index", -1);
 		if (index < 0) {
 			// Миграция старых миров: индекс не сохранялся, а CustomName — да.
 			index = indexFromCustomName();
 		}
 		this.setGirlIndex(index < 0 ? 0 : Math.min(index, Girls.COUNT - 1));
+	}
+
+	// ==================== Прятки ====================
+
+	public boolean isHiding() {
+		return this.hiding;
+	}
+
+	/** Начинает прятки: прячет имя, перемещается на 20-40 блоков, таймер 2 минуты. */
+	public void startHide() {
+		this.following = false;
+		this.hiding = true;
+		this.hidingUntil = this.level().getGameTime() + 2400L;
+		this.setCustomNameVisible(false);
+		net.minecraft.util.RandomSource random = net.minecraft.util.RandomSource.create();
+		double angle = random.nextDouble() * Math.PI * 2;
+		double distance = 20 + random.nextDouble() * 20;
+		double x = this.getX() + Math.cos(angle) * distance;
+		double z = this.getZ() + Math.sin(angle) * distance;
+		int height = this.level().getHeight(
+			net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, (int) x, (int) z);
+		this.snapTo(x, height, z, this.getYRot(), 0.0F);
+	}
+
+	/**
+	 * Заканчивает прятки. Если {@code finder} не null — она найдена этим игроком:
+	 * +3 близости, настроение «рада» и сообщение всем рядом.
+	 */
+	public void endHide(ServerPlayer finder) {
+		this.hiding = false;
+		this.setCustomNameVisible(true);
+		if (!(this.level() instanceof ServerLevel level)) {
+			return;
+		}
+		int index = this.getGirlIndex();
+		if (finder != null) {
+			com.heartstrings.data.HeartData data = com.heartstrings.data.HeartAttachments.get(finder);
+			data.addAffinity(index, 3);
+			data.setMood(index, 1);
+			data.setActDay(index, data.getAge() / 24000);
+			level.sendParticles(net.minecraft.core.particles.ParticleTypes.HEART,
+				this.getX(), this.getY() + 1.8, this.getZ(), 8, 0.3, 0.3, 0.3, 0.02);
+		}
+		Component message = finder != null
+			? Component.translatable("heartstrings.hide.found", Girls.name(index))
+			: Component.translatable("heartstrings.hide.escape", Girls.name(index));
+		for (ServerPlayer player : level.players()) {
+			if (player.distanceToSqr(this) < 32 * 32) {
+				player.displayClientMessage(message, true);
+			}
+		}
+	}
+
+	// ==================== Дом ====================
+
+	public boolean hasHome() {
+		return this.hasHome;
+	}
+
+	public double[] getHome() {
+		return new double[] {this.homeX, this.homeY, this.homeZ};
+	}
+
+	public void setHome(double x, double y, double z) {
+		this.hasHome = true;
+		this.homeX = x;
+		this.homeY = y;
+		this.homeZ = z;
+	}
+
+	@Override
+	protected void customServerAiStep() {
+		super.customServerAiStep();
+		if (!(this.level() instanceof ServerLevel level)) {
+			return;
+		}
+
+		// Прятки: время вышло или игрок подошёл вплотную.
+		if (this.hiding) {
+			if (level.getGameTime() >= this.hidingUntil) {
+				this.endHide(null);
+			} else {
+				for (ServerPlayer player : level.getEntitiesOfClass(ServerPlayer.class,
+						this.getBoundingBox().inflate(5.5), p -> !p.isSpectator())) {
+					this.endHide(player);
+					break;
+				}
+			}
+		}
+
+		// Жена вернулась домой: далеко от дома — телепорт обратно (не следует и не прячется).
+		if (this.hasHome && !this.following && !this.hiding && this.tickCount % 40 == 0) {
+			double dx = this.getX() - this.homeX;
+			double dz = this.getZ() - this.homeZ;
+			if (dx * dx + dz * dz > 12 * 12) {
+				this.snapTo(this.homeX, this.homeY, this.homeZ, this.getYRot(), 0.0F);
+			}
+		}
 	}
 
 	/** Восстанавливает индекс из имени вида {@code girl.heartstrings.<key>}. */

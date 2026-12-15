@@ -19,10 +19,13 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 /**
@@ -47,8 +50,13 @@ public final class QuestManager {
 
 			checkSpawns(player, data);
 			checkActiveQuest(player, data, periodic);
+			ensureDaily(player, data);
+			checkDailyProgress(player, data);
+			checkWalk(player, data);
 			checkQuips(player, data);
-			applyMarriageBuff(player, data);
+			checkContextQuips(player, data);
+			checkWife(player, data, periodic);
+			data.setPrevHealth(player.getHealth());
 		}
 	}
 
@@ -151,6 +159,21 @@ public final class QuestManager {
 
 	public static void onKill(ServerPlayer player, LivingEntity killed) {
 		HeartData data = HeartAttachments.get(player);
+
+		// Дневное задание «победить N мобов» (работает и без сюжетного квеста).
+		if (data.getDailyType() == 2 && !data.isDailyDone() && data.getDailyGirl() >= 0) {
+			var dailyId = BuiltInRegistries.ENTITY_TYPE.getKey(killed.getType());
+			if (dailyId != null && data.getDailyTarget().equals(dailyId.toString())) {
+				int progress = data.getDailyProgress() + 1;
+				data.setDailyProgress(progress);
+				if (progress >= data.getDailyCount()) {
+					finishDaily(player, data);
+				} else {
+					sync(player);
+				}
+			}
+		}
+
 		int girlIndex = data.getQuestGirl();
 		if (girlIndex < 0 || data.isQuestReady()) {
 			return;
@@ -307,7 +330,19 @@ public final class QuestManager {
 
 		ModPayloads.SyncQuest payload;
 		if (girlIndex < 0) {
-			payload = ModPayloads.SyncQuest.empty();
+			// Сюжетного квеста нет — показываем дневное задание, если оно есть.
+			if (data.getDailyGirl() >= 0 && data.getDailyType() >= 0 && !data.isDailyDone()) {
+				String stepKey = switch (data.getDailyType()) {
+					case 0 -> "heartstrings.daily.step.talk";
+					case 1 -> "heartstrings.daily.step.collect";
+					case 2 -> "heartstrings.daily.step.kill";
+					default -> "heartstrings.daily.step.reach";
+				};
+				payload = new ModPayloads.SyncQuest("heartstrings.daily.title", stepKey, "",
+					data.getDailyProgress(), data.getDailyCount());
+			} else {
+				payload = ModPayloads.SyncQuest.empty();
+			}
 		} else {
 			Quests.Quest quest = Quests.get(girlIndex, data.getQuestChapter());
 			if (data.isQuestReady()) {
@@ -368,15 +403,24 @@ public final class QuestManager {
 
 		GirlEntity girl = near.get(random.nextInt(near.size()));
 		int index = girl.getGirlIndex();
+		int mood = data.updateMood(index, age / 24000);
 
-		// Случайная репля без повтора предыдущей.
-		int pick = random.nextInt(QUIP_LINES - 1);
-		if (pick >= data.getLastQuip(index)) {
-			pick++;
+		Component text;
+		if (mood == 3) {
+			// Обижена — ворчит вместо шуток.
+			text = Component.translatable("heartstrings.quip.angry." + random.nextInt(3));
+		} else if (girl.hasHome() && random.nextInt(10) < 3) {
+			// Домашняя реплика: живёт у себя дома.
+			text = Component.translatable("heartstrings.quip.home." + random.nextInt(3));
+		} else {
+			// Случайная репля без повтора предыдущей.
+			int pick = random.nextInt(QUIP_LINES - 1);
+			if (pick >= data.getLastQuip(index)) {
+				pick++;
+			}
+			data.setLastQuip(index, pick);
+			text = Component.translatable("heartstrings.quip." + Girls.key(index) + "." + pick);
 		}
-		data.setLastQuip(index, pick);
-
-		Component text = Component.translatable("heartstrings.quip." + Girls.key(index) + "." + pick);
 		Component message = Component.literal("[").withStyle(ChatFormatting.GRAY)
 			.append(Girls.name(index).copy().withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
 			.append(Component.literal("] ").withStyle(ChatFormatting.GRAY))
@@ -392,25 +436,300 @@ public final class QuestManager {
 		data.setQuipAt(age + 5400 + random.nextInt(5400));
 	}
 
-	// ================= бонусы за брак =================
+	// ================= контекстные реплики =================
 
-	private static void applyMarriageBuff(ServerPlayer player, HeartData data) {
-		int married = data.marriedIndex();
-		if (married < 0 || tickCounter % 100 != 0) {
+	/**
+	 * Реплики на обстановку: раны, голод, гром, дождь, ночь.
+	 * Срабатывают раз в 2-3 минуты на ближайшую девушку, если та не обижена.
+	 */
+	private static void checkContextQuips(ServerPlayer player, HeartData data) {
+		int age = data.getAge();
+		if (!(player.level() instanceof ServerLevel level)) {
+			return;
+		}
+		GirlEntity girl = null;
+		double best = QUIP_RADIUS * QUIP_RADIUS;
+		for (GirlEntity candidate : level.getEntitiesOfClass(GirlEntity.class,
+				player.getBoundingBox().inflate(QUIP_RADIUS))) {
+			double dist = candidate.distanceToSqr(player);
+			if (dist < best) {
+				best = dist;
+				girl = candidate;
+			}
+		}
+		if (girl == null) {
+			return;
+		}
+		int index = girl.getGirlIndex();
+		if (age < data.getCtxAt(index)) {
+			return;
+		}
+		if (data.updateMood(index, age / 24000) == 3) {
+			return;
+		}
+
+		String key = null;
+		if (data.getPrevHealth() >= 0 && player.getHealth() < data.getPrevHealth() - 0.5F) {
+			key = pickLine("heartstrings.ctx.hurt", 2);
+		} else if (player.foodData.getFoodLevel() <= 6) {
+			key = pickLine("heartstrings.ctx.hunger", 2);
+		} else if (level.isThundering()) {
+			key = "heartstrings.ctx.thunder.0";
+		} else if (level.isRaining()) {
+			key = pickLine("heartstrings.ctx.rain", 2);
+		} else if (level.isNight()) {
+			key = pickLine("heartstrings.ctx.night", 2);
+		}
+		if (key == null) {
+			return;
+		}
+		data.setCtxAt(index, age + 2400 + RandomSource.create().nextInt(1200));
+
+		Component text = Component.translatable(key);
+		Component message = Component.literal("[").withStyle(ChatFormatting.GRAY)
+			.append(Girls.name(index).copy().withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
+			.append(Component.literal("] ").withStyle(ChatFormatting.GRAY))
+			.append(text);
+		player.displayClientMessage(message, false);
+	}
+
+	private static String pickLine(String base, int count) {
+		return base + "." + RandomSource.create().nextInt(count);
+	}
+
+	// ================= свидания и дневные задания =================
+
+	/** Прогулка: накопить 100 блоков за 5 минут → +5 близости. */
+	private static void checkWalk(ServerPlayer player, HeartData data) {
+		int index = data.getWalkGirl();
+		if (index < 0) {
+			return;
+		}
+		int age = data.getAge();
+
+		if (age > data.getWalkUntil()) {
+			data.setWalkGirl(-1);
+			player.displayClientMessage(Component.translatable("heartstrings.walk.timeout"), true);
 			return;
 		}
 		if (!(player.level() instanceof ServerLevel level)) {
 			return;
 		}
+		GirlEntity girl = findGirlNearby(player, level, index, 96.0);
+		if (girl == null) {
+			return;
+		}
+		if (girl.distanceToSqr(player) > 24.0 * 24.0) {
+			data.setWalkGirl(-1);
+			player.displayClientMessage(Component.translatable("heartstrings.walk.lost"), true);
+			return;
+		}
 
-		var girls = level.getEntitiesOfClass(GirlEntity.class, player.getBoundingBox().inflate(8.0));
-		for (GirlEntity girl : girls) {
-			if (girl.getGirlIndex() == married) {
-				player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-					net.minecraft.world.effect.MobEffects.REGENERATION, 120, 0));
+		double stepSq = girl.position().distanceToSqr(
+			new Vec3(data.getWalkX(), data.getWalkY(), data.getWalkZ()));
+		if (stepSq > 0.01) {
+			data.addWalkDist(Math.sqrt(stepSq));
+		}
+		data.setWalkPos(girl.getX(), girl.getY(), girl.getZ());
+
+		if (data.getWalkDist() >= 100.0) {
+			data.setWalkGirl(-1);
+			data.addAffinity(index, 5);
+			data.setMood(index, 1);
+			data.setActDay(index, age / 24000);
+			player.displayClientMessage(
+				Component.translatable("heartstrings.walk.done", Girls.name(index)), true);
+			level.sendParticles(ParticleTypes.HEART,
+				girl.getX(), girl.getY() + 1.8, girl.getZ(), 10, 0.4, 0.4, 0.4, 0.03);
+		}
+	}
+
+	/** Предметы и мобы для дневных заданий. */
+	private static final String[] DAILY_KILLS = {
+		"minecraft:zombie", "minecraft:skeleton", "minecraft:creeper", "minecraft:spider"};
+	private static final String[] DAILY_COLLECT = {
+		"minecraft:poppy", "minecraft:apple", "minecraft:cobblestone",
+		"minecraft:sweet_berries", "minecraft:egg"};
+
+	/** Новое дневное задание на каждый игровой день (пока есть хотя бы одна девушка). */
+	private static void ensureDaily(ServerPlayer player, HeartData data) {
+		int day = data.getAge() / 24000;
+		if (data.getDailyDay() == day) {
+			return;
+		}
+		data.setDailyDay(day);
+		data.setDailyDone(false);
+		data.setDailyGirl(-1);
+		data.setDailyType(-1);
+
+		boolean anySpawned = false;
+		for (int i = 0; i < Girls.COUNT; i++) {
+			if (data.getSpawned(i)) {
+				anySpawned = true;
 				break;
 			}
 		}
+		if (!anySpawned) {
+			return;
+		}
+
+		RandomSource random = RandomSource.create();
+		int girl;
+		do {
+			girl = random.nextInt(Girls.COUNT);
+		} while (!data.getSpawned(girl));
+		int type = random.nextInt(4);
+		data.setDailyGirl(girl);
+		data.setDailyType(type);
+		data.setDailyProgress(0);
+
+		switch (type) {
+			case 1 -> {
+				data.setDailyTarget(DAILY_COLLECT[random.nextInt(DAILY_COLLECT.length)]);
+				data.setDailyCount(4 + random.nextInt(5));
+			}
+			case 2 -> {
+				data.setDailyTarget(DAILY_KILLS[random.nextInt(DAILY_KILLS.length)]);
+				data.setDailyCount(3 + random.nextInt(3));
+			}
+			case 3 -> {
+				data.setDailyTarget("");
+				data.setDailyCount(1);
+				double angle = random.nextDouble() * Math.PI * 2.0;
+				double distance = 80.0 + random.nextDouble() * 80.0;
+				data.setDailyPos((int) Math.round(player.getX() + Math.cos(angle) * distance),
+					(int) Math.round(player.getZ() + Math.sin(angle) * distance));
+			}
+			default -> {
+				data.setDailyTarget("");
+				data.setDailyCount(1);
+			}
+		}
+
+		player.displayClientMessage(Component.translatable("heartstrings.daily.new", Girls.name(girl)), true);
+		sync(player);
+	}
+
+	/** Периодическая проверка дневных заданий: сбор предметов и дойти до точки. */
+	private static void checkDailyProgress(ServerPlayer player, HeartData data) {
+		int type = data.getDailyType();
+		if (type < 0 || data.isDailyDone() || data.getDailyGirl() < 0) {
+			return;
+		}
+		boolean complete = false;
+		if (type == 1) {
+			int have = Math.min(countItems(player, data.getDailyTarget()), data.getDailyCount());
+			if (have != data.getDailyProgress()) {
+				data.setDailyProgress(have);
+				sync(player);
+			}
+			complete = have >= data.getDailyCount();
+		} else if (type == 3) {
+			double dx = player.getX() - data.getDailyX();
+			double dz = player.getZ() - data.getDailyZ();
+			complete = dx * dx + dz * dz <= 16.0 * 16.0;
+		}
+		if (complete) {
+			finishDaily(player, data);
+		}
+	}
+
+	/** Дневное задание «поговорить с девушкой» (вызывается из диалога). */
+	public static void dailyTalk(ServerPlayer player, int girlIndex) {
+		HeartData data = HeartAttachments.get(player);
+		if (data.getDailyType() != 0 || data.isDailyDone() || data.getDailyGirl() != girlIndex) {
+			return;
+		}
+		data.setDailyProgress(1);
+		finishDaily(player, data);
+	}
+
+	/** Награда за дневное задание: +4 близости и хорошее настроение. */
+	private static void finishDaily(ServerPlayer player, HeartData data) {
+		int girl = data.getDailyGirl();
+		data.setDailyDone(true);
+		data.addAffinity(girl, 4);
+		data.setMood(girl, 1);
+		data.setActDay(girl, data.getAge() / 24000);
+		player.displayClientMessage(Component.translatable("heartstrings.daily.done", Girls.name(girl)), true);
+		if (player.level() instanceof ServerLevel level) {
+			level.sendParticles(ParticleTypes.HEART,
+				player.getX(), player.getY() + 1.5, player.getZ(), 12, 0.5, 0.5, 0.5, 0.05);
+		}
+		sync(player);
+	}
+
+	// ================= дом, семья и перки =================
+
+	/**
+	 * Женатый быт: раз в сутки пассивная близость или случайная ссора;
+	 * пока жена рядом и не обижена — её перк (у Ники — насыщение при еде)
+	 * и забота: ранена рядом — лечит.
+	 */
+	private static void checkWife(ServerPlayer player, HeartData data, boolean periodic) {
+		int married = data.marriedIndex();
+		if (married < 0) {
+			return;
+		}
+		int day = data.getAge() / 24000;
+
+		// Супружеский день.
+		if (data.getWifeDay() != day) {
+			data.setWifeDay(day);
+			int mood = data.updateMood(married, day);
+			if (mood == 3) {
+				// Обиженной не до знаков внимания.
+			} else if (RandomSource.create().nextInt(100) < 8) {
+				data.setMood(married, 2);
+				player.displayClientMessage(
+					Component.translatable("heartstrings.squabble", Girls.name(married)), true);
+			} else {
+				data.addAffinity(married, 1);
+			}
+		}
+
+		if (!(player.level() instanceof ServerLevel level)) {
+			return;
+		}
+		int mood = data.updateMood(married, day);
+		GirlEntity girl = findGirlNearby(player, level, married, 16.0);
+		boolean wifeNear = girl != null && mood != 3;
+
+		// Перк Ники: сытость выросла рядом с ней → насыщение.
+		int food = player.foodData.getFoodLevel();
+		if (married == 3 && wifeNear && data.getPrevFood() >= 0 && food > data.getPrevFood()) {
+			player.addEffect(new MobEffectInstance(MobEffects.SATURATION, 100, 0));
+		}
+		data.setPrevFood(food);
+
+		if (!periodic || !wifeNear) {
+			return;
+		}
+
+		// Забота жены: ранена рядом — сразу подлечить.
+		if (girl.distanceToSqr(player) <= 4.0 * 4.0 && player.getHealth() < player.getMaxHealth()) {
+			player.addEffect(new MobEffectInstance(MobEffects.INSTANT_HEALTH, 1, 0));
+		}
+
+		// Перк по девушке: каждые 100 тиков, пока рядом и не обижена.
+		MobEffectInstance perk = switch (married) {
+			case 0 -> new MobEffectInstance(MobEffects.LUCK, 240, 0);         // Алиса
+			case 1 -> new MobEffectInstance(MobEffects.SPEED, 240, 0);        // Мия
+			case 2 -> new MobEffectInstance(MobEffects.REGENERATION, 240, 0); // Кира
+			case 4 -> new MobEffectInstance(MobEffects.NIGHT_VISION, 240, 0); // Луна
+			default -> null;                                                   // Ника — на еду
+		};
+		if (perk != null) {
+			player.addEffect(perk);
+		}
+	}
+
+	private static GirlEntity findGirlNearby(ServerPlayer player, ServerLevel level, int index, double radius) {
+		for (GirlEntity girl : level.getEntitiesOfClass(GirlEntity.class,
+				player.getBoundingBox().inflate(radius), g -> g.getGirlIndex() == index)) {
+			return girl;
+		}
+		return null;
 	}
 
 	// ================= инвентарь =================

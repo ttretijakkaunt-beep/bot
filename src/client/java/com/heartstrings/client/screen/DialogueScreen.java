@@ -40,12 +40,23 @@ public class DialogueScreen extends Screen {
 		// Кнопки вариантов
 		int buttonY = this.height / 2 + 40;
 		for (String option : this.data.options()) {
-			Component label = Component.translatable("heartstrings.option." + option);
+			Component label = optionLabel(option);
 			this.addRenderableWidget(Button.builder(label, button -> this.choose(option))
 				.bounds((this.width - BUTTON_WIDTH) / 2, buttonY, BUTTON_WIDTH, BUTTON_HEIGHT)
 				.build());
 			buttonY += BUTTON_HEIGHT + 4;
 		}
+	}
+
+	/** Подпись кнопки: ответы викторины — текст вопроса-ответа, остальные — option.*. */
+	private static Component optionLabel(String option) {
+		if (option.startsWith("ans.")) {
+			String[] parts = option.split("\\.");
+			if (parts.length == 3) {
+				return Component.translatable("heartstrings.quiz.q" + parts[1] + ".a" + parts[2]);
+			}
+		}
+		return Component.translatable("heartstrings.option." + option);
 	}
 
 	private void choose(String option) {
@@ -87,6 +98,19 @@ public class DialogueScreen extends Screen {
 		String name = this.title.getString();
 		graphics.drawCenteredString(this.font, name, this.width / 2, panelTop, 0xFFFFFF);
 		graphics.drawCenteredString(this.font, this.heartsLine(), this.width / 2, panelTop + 12, 0xFF5555);
+
+		// Настроение девушки — справа от сердечек, цветом по состоянию.
+		int mood = this.data.mood();
+		Component moodText = Component.translatable("heartstrings.mood." + mood);
+		int moodColor = switch (mood) {
+			case 3 -> 0xFF5555;
+			case 2 -> 0xFFAA00;
+			case 1 -> 0x55FF55;
+			default -> 0x888888;
+		};
+		graphics.drawString(this.font, moodText.getString(),
+			panelX + PANEL_WIDTH - 6 - this.font.width(moodText.getString()),
+			panelTop + 12, moodColor);
 
 		// Сообщение
 		int y = panelTop + 26;

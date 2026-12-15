@@ -54,9 +54,10 @@ public final class ModPayloads {
 	 * @param messageKey  ключ перевода сообщения
 	 * @param messageArgs аргументы сообщения (строки; "lang:ключ" — локализованный аргумент)
 	 * @param options     идентификаторы доступных кнопок
+	 * @param mood        настроение девушки: 0 спокойно, 1 рада, 2 грустит, 3 обижена
 	 */
 	public record OpenDialogue(int girlId, int girlIndex, int affinity, int tier, int flags,
-							   String messageKey, String[] messageArgs, String[] options)
+							   String messageKey, String[] messageArgs, String[] options, int mood)
 		implements CustomPacketPayload {
 
 		@Override
@@ -73,6 +74,7 @@ public final class ModPayloads {
 			buf.writeUtf(messageKey);
 			writeStrings(buf, messageArgs);
 			writeStrings(buf, options);
+			buf.writeVarInt(mood);
 		}
 
 		private static OpenDialogue read(RegistryFriendlyByteBuf buf) {
@@ -84,7 +86,8 @@ public final class ModPayloads {
 				buf.readVarInt(),
 				buf.readUtf(),
 				readStrings(buf),
-				readStrings(buf)
+				readStrings(buf),
+				buf.readVarInt()
 			);
 		}
 	}
